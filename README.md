@@ -87,9 +87,12 @@ Remove all optional section: `FEXTRA`, `FNAME`, `FCOMMENT`, `FHCRC`.
 
 Remove all comments (JSONC-style `//` and `/* */`), unnecessary whitespace.
 
-Normalize number exponents (`6.022e+023` → `6.022e23`).
+Key order, duplicate keys and integers are kept exactly as written.
 
-Convert exact-integer floats losslessly (`42.0` → `42`, `-0.0` → `0`).
+Respell non-integer numbers in their shortest form with exactly the same decimal value
+(`42.0` → `42`, `2.50` → `2.5`, `6.022e+023` → `6022e20`, `0.00001` → `1e-5`, `-0.0` → `-0`).
+
+Files that are not valid JSON (or contain numbers out of double range) are left untouched.
 
 With `--json-lossy <tolerance>`, additionally shorten near-integer and repeating-decimal
 floats within the given relative tolerance (`4.9999999999999` → `5`, `3.2333333333` → `3.233333` at `1e-6`).
@@ -112,6 +115,8 @@ It is based on [ZIP].
 Remove all application markers (e.g. `Exif` (use `--keep-exif` to keep it), `ICC profile`, `XMP`) and comments.
 
 Optimize with `mozjpeg`.
+
+Files with multi-picture data (`MPF`: MPO, Ultra HDR) or data after the end of the image (e.g. motion photos) are left untouched.
 
 
 #### Lua object file (.lua, .luac)
@@ -139,11 +144,14 @@ It is based on OpenDocument and [PNG].
 
 Leanify embedded resource.
 
-Remove `Relocation Table` in executable file.
+Remove `Relocation Table` in executable file, unless it supports ASLR (`DYNAMIC_BASE`).
 
 Remove undocumented `Rich Header`.
 
 Overlap `PE Header` and `DOS Header`.
+
+Signed files (Authenticode), files with data appended after the last section (installers, self-extracting archives)
+and malformed files are left untouched.
 
 
 #### PNG image (.png, .apng)
