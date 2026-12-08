@@ -42,6 +42,25 @@ jobs:
           name: leanify-${{ matrix.os }}-${{ matrix.compiler.cc }}
           path: leanify
 
+  sanitizers:
+    name: AddressSanitizer (gcc on ubuntu-24.04)
+    runs-on: ubuntu-24.04
+
+    env:
+      CC: gcc
+      CXX: g++
+      # Memory errors fail the job; leak reports are out of scope here.
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with AddressSanitizer
+        run: make -j$(nproc) asan
+
+      - name: Test
+        run: bash tests/run_tests.sh ./leanify
+
   build-macos:
     name: ${{ matrix.compiler.cc }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

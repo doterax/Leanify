@@ -7,6 +7,9 @@ ZOPFLIPNG_OBJ   := lib/zopflipng/lodepng/lodepng.o lib/zopflipng/lodepng/lodepng
 
 CFLAGS      += -Wall -Werror -O3 -flto
 CPPFLAGS    += -I./lib
+# Generate header dependencies (.d files) for our own sources, so that changing a header rebuilds every object that
+# includes it. Stale objects linked with LTO otherwise end up with mismatched class layouts.
+DEPFLAGS    := -MMD -MP
 CXXFLAGS    += $(CFLAGS) -std=c++17 -fno-rtti
 LDFLAGS     += -flto
 
@@ -47,12 +50,13 @@ else
     TARGET := leanify
 endif
 
-.PHONY:     leanify asan install uninstall clean
+.PHONY:     leanify asan debug install uninstall clean
 
 leanify:    $(LEANIFY_OBJ) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) $(ZOPFLIPNG_OBJ)
 	$(CXX) $^ $(LDFLAGS) $(LDLIBS) -o $(TARGET)
 
 $(LEANIFY_OBJ): CFLAGS += -Wextra -Wno-unused-parameter -Wno-c++20-extensions
+$(LEANIFY_OBJ): CPPFLAGS += $(DEPFLAGS)
 
 $(LZMA_OBJ):    CFLAGS += -Wno-unknown-warning-option -Wno-dangling-pointer
 
@@ -75,4 +79,6 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/leanify
 
 clean:
-	rm -f $(LEANIFY_OBJ) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) $(ZOPFLIPNG_OBJ) $(TARGET)
+	rm -f $(LEANIFY_OBJ) $(LEANIFY_OBJ:.o=.d) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) $(ZOPFLIPNG_OBJ) $(TARGET)
+
+-include $(LEANIFY_OBJ:.o=.d)
