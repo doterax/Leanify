@@ -9,6 +9,7 @@
 #include <string>
 
 #include "../utils.h"
+#include "../options.h"
 
 // The document is minified token by token instead of being parsed into a DOM and dumped again: a DOM round trip
 // reorders object keys, collapses duplicate keys and squeezes every number through a double, which is not lossless.
@@ -231,7 +232,7 @@ size_t Json::Leanify(size_t size_leanified /*= 0*/) {
     return Format::Leanify(size_leanified);
 
   const char* raw = reinterpret_cast<const char*>(fp_);
-  const std::string output = Minify(raw, raw + size_, json_lossy_tolerance);
+  const std::string output = Minify(raw, raw + size_, GetOptions().json_lossy_tolerance);
 
   fp_ -= size_leanified;
 

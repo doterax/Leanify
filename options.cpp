@@ -1,0 +1,32 @@
+#include "options.h"
+
+#include <cctype>
+#include <cstdio>
+#include <sstream>
+
+#include "fileio.h"
+#include "version.h"
+
+void SetOptions(const Options& options) {
+  options_detail::current = options;
+}
+
+std::string Options::CacheTag(const std::filesystem::path& file_path) const {
+  // Formats are partly chosen by file extension (HTML/JS/CSS, JSON, VCF, MIME).
+  std::string ext = PathToUtf8(file_path.extension());
+  for (auto& c : ext)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+
+  char tolerance[32];
+  // %.17g round-trips every double, unlike std::to_string which prints 1e-7 as "0.000000".
+  snprintf(tolerance, sizeof(tolerance), "%.17g", json_lossy_tolerance);
+
+  // The field names and order are kept from earlier versions, so existing library entries stay valid.
+  std::ostringstream tag;
+  tag << "v=" VERSION_STR << ";ext=" << ext << ";i=" << iterations << ";d=" << max_depth << ";fast=" << fast
+      << ";png_lossy_transparent=" << png.lossy_transparent << ";keep_exif=" << jpeg.keep_exif
+      << ";keep_icc=" << keep_icc_profile << ";jpeg_keep_all=" << jpeg.keep_all_metadata
+      << ";jpeg_arithmetic=" << jpeg.force_arithmetic_coding << ";zip_deflate=" << zip.force_deflate
+      << ";json_lossy=" << tolerance;
+  return tag.str();
+}

@@ -66,6 +66,9 @@
     <ClCompile Include="main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="options.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="lib\zopflipng\zopflipng_lib.cc">
       <Filter>Source Files\lib\zopflipng</Filter>
     </ClCompile>
@@ -257,7 +260,7 @@
     <ClInclude Include="fileio.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="main.h">
+    <ClInclude Include="options.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="formats\bmp.h">

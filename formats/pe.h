@@ -7,11 +7,11 @@
 
 #include "../utils.h"
 #include "format.h"
+#include "../options.h"
 
 // PE format specification
 // http://msdn.microsoft.com/en-us/gg463119.aspx
 
-extern bool is_verbose;
 
 class Pe : public Format {
  public:

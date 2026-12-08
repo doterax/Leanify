@@ -1,5 +1,3 @@
-#include "main.h"
-
 #include <cctype>
 #include <climits>
 #include <csignal>
@@ -9,8 +7,10 @@
 #include <filesystem>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -30,11 +30,8 @@
 
 #include "fileio.h"
 #include "library.h"
-#include "formats/jpeg.h"
-#include "formats/json.h"
-#include "formats/png.h"
-#include "formats/zip.h"
 #include "leanify.h"
+#include "options.h"
 #include "utils.h"
 #include "version.h"
 
@@ -86,7 +83,9 @@ LONG WINAPI CrashHandler(EXCEPTION_POINTERS* ep) {
 #endif
 }  // namespace
 
-static std::atomic<int> error_count{0};
+namespace {
+
+std::atomic<int> error_count{0};
 
 template <typename T>
 std::string ToString(const T a_value, const int n = 2) {
@@ -95,7 +94,6 @@ std::string ToString(const T a_value, const int n = 2) {
   out << std::fixed << a_value;
   return out.str();
 }
-
 
 std::string BuildSize(size_t size) {
   if (size < 1024)
@@ -106,176 +104,53 @@ std::string BuildSize(size_t size) {
     return ToString(size / 1024.0 / 1024.0) + " MB";
 }
 
-
-// Everything that can change Leanify's output for a given input must be part of the library key, otherwise a result
-// produced with other options (or by another version) would be reused.
-std::string BuildLibraryTag(const std::filesystem::path& file_path) {
-  // Formats are partly chosen by file extension (HTML/JS/CSS, JSON, VCF, MIME).
-  std::string ext = PathToUtf8(file_path.extension());
-  for (auto& c : ext)
-    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-
-  char tolerance[32];
-  // %.17g round-trips every double, unlike std::to_string which prints 1e-7 as "0.000000".
-  snprintf(tolerance, sizeof(tolerance), "%.17g", json_lossy_tolerance);
-
-  std::ostringstream tag;
-  tag << "v=" VERSION_STR << ";ext=" << ext << ";i=" << iterations << ";d=" << max_depth << ";fast=" << is_fast
-      << ";png_lossy_transparent=" << zopflipng_lossy_transparent << ";keep_exif=" << Jpeg::keep_exif_
-      << ";keep_icc=" << Jpeg::keep_icc_profile_ << ";jpeg_keep_all=" << Jpeg::keep_all_metadata_
-      << ";jpeg_arithmetic=" << Jpeg::force_arithmetic_coding_ << ";zip_deflate=" << Zip::force_deflate_
-      << ";json_lossy=" << tolerance;
-  return tag.str();
-}
-
-int ProcessFile(const std::filesystem::path& file_path) {
-  std::string filename = PathToUtf8(file_path);
-
-  try {
-
-  if (!parallel_processing)
-    cout << "Processing: " << filename << endl;
-
-  auto data_opt = ReadFile(file_path);
-  if (!data_opt) {
-    error_count++;
-    return 0;
-  }
-  if (data_opt->empty())
-    return 0;
-
-  auto& data = *data_opt;
-  size_t original_size = data.size();
-
-  size_t new_size(0);
-  const string libraryTag = BuildLibraryTag(file_path);
-
-  bool reusedFromLibrary = false;
-  auto libraryEntry = Library::GetEntry(data.data(), original_size, libraryTag.c_str());
-  if (!libraryEntry || !libraryEntry->isExists()) {
-    new_size = LeanifyFile(data.data(), original_size, 0, filename);
-    if (libraryEntry)
-      libraryEntry->Save(data.data(), new_size);
-  } else {
-    new_size = libraryEntry->Load(data.data(), original_size);
-    if (new_size == 0) {
-      // Library load failed (race condition or corrupt cache), process normally
-      new_size = LeanifyFile(data.data(), original_size, 0, filename);
-    } else {
-      reusedFromLibrary = true;
-    }
-  }
-
-  std::string log;
-  if (parallel_processing)
-    log = "Processed: " + filename + "\n";
-
-  if (original_size > 0 && new_size <= original_size) {
-    log +=
-        BuildSize(original_size) +
-        " -> " +
-        BuildSize(new_size) +
-        ((!reusedFromLibrary) ? "\tLeanified: " : "\tReused: ") +
-        BuildSize(original_size - new_size) +
-        " (" +
-        ToString(100 - 100.0 * new_size / original_size) +
-        "%)";
-  } else {
-    log += BuildSize(original_size) + " -> " + BuildSize(new_size);
-  }
-
-  {
-    std::lock_guard<std::mutex> lock(OutputMutex());
-    cout << log << endl;
-  }
-
-  if (new_size < original_size) {
-    if (!WriteFile(file_path, data.data(), new_size)) {
-      cerr << "Error writing file: " << filename << endl;
-      error_count++;
-    }
-  }
-
-  } catch (const std::exception& e) {
-    cerr << "Error processing " << filename << ": " << e.what() << endl;
-    error_count++;
-  } catch (...) {
-    cerr << "Unknown error processing " << filename << endl;
-    error_count++;
-  }
-
-  return 0;
-}
-
-
-
-void PauseIfNotTerminal() {
-// pause if Leanify is not started in terminal
-// so that user can see the output instead of just a flash of a black box
-#ifdef _WIN32
-  if (is_pause)
-    system("pause");
-#endif  // _WIN32
-}
-
-
-int main(int argc, char** argv) {
-  InstallSignalHandlers();
-#ifdef _WIN32
-  SetUnhandledExceptionFilter(CrashHandler);
-#endif
-
-  is_fast = false;
-  is_verbose = false;
-  iterations = 15;
-  // Deep enough for any real nesting, shallow enough to stop self-containing archives (zip quines).
-  max_depth = 32;
-  zopflipng_lossy_transparent = true;
-
-  std::string library_path;
+// What the command line asks for, besides the processing Options.
+struct Request {
+  std::vector<std::string> paths;  // UTF-8
+  std::string library_path;        // UTF-8, empty for no library
   bool quiet = false;
-  bool keep_exif = false;
-  bool keep_icc = false;
-  bool jpeg_keep_all = false;
-  bool jpeg_arithmetic = false;
+  // Windows: pause before exiting when started outside a terminal (e.g. by dropping files on the exe).
+  bool pause = false;
+};
+
+// Parses the command line into |options| and |request|. Returns an exit code when the program should stop (help,
+// version, invalid arguments).
+std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Request* request) {
   bool png_lossless_transparent = false;
-  bool zip_deflate = false;
-  double json_lossy = 0.0;
-  std::vector<std::string> paths;
 
 #ifdef _WIN32
-  is_pause = !getenv("PROMPT");
+  request->pause = !getenv("PROMPT");
 #endif  // _WIN32
 
   CLI::App app{"Leanify " VERSION_STR "\nFork: https://github.com/doterax/Leanify\nBuilt with " COMPILER_STR " (" ARCH_STR ")"};
   app.get_formatter()->column_width(40);
 
-  app.add_option("-i,--iteration", iterations,
+  app.add_option("-i,--iteration", options->iterations,
                  "More iterations may produce better result, but\n"
                  "  use more time, default is 15.")
       ->check(CLI::PositiveNumber);
 
-  app.add_option("-d,--max_depth", max_depth,
+  app.add_option("-d,--max_depth", options->max_depth,
                  "Maximum recursive depth, default is 32.\n"
                  "  Set to 1 will disable recursive minifying.")
       ->check(CLI::PositiveNumber);
 
-  app.add_flag("-f,--fastmode", is_fast, "Fast mode, no recompression.");
-  app.add_flag("-q,--quiet", quiet, "No output to stdout.");
-  app.add_flag("-v,--verbose", is_verbose, "Verbose output.");
-  app.add_flag("-p,--parallel", parallel_processing, "Distribute all tasks to all CPUs.");
+  app.add_flag("-f,--fastmode", options->fast, "Fast mode, no recompression.");
+  app.add_flag("-q,--quiet", request->quiet, "No output to stdout.");
+  app.add_flag("-v,--verbose", options->verbose, "Verbose output.");
+  app.add_flag("-p,--parallel", options->parallel, "Distribute all tasks to all CPUs.");
 
-  app.add_option("-l,--library", library_path,
+  app.add_option("-l,--library", request->library_path,
                  "Use library to store and reuse already compressed files.\n"
                  "  Set * will automatically use temporary folder.");
 
-  app.add_flag("--keep-exif", keep_exif, "Do not remove Exif.");
-  app.add_flag("--keep-icc", keep_icc, "Do not remove ICC profile.");
+  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif.");
+  app.add_flag("--keep-icc", options->keep_icc_profile, "Do not remove ICC profile.");
 
   // JPEG options
-  app.add_flag("--jpeg-keep-all", jpeg_keep_all,
+  app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,
                "Do not remove any metadata or comments in JPEG.");
-  app.add_flag("--jpeg-arithmetic", jpeg_arithmetic,
+  app.add_flag("--jpeg-arithmetic", options->jpeg.force_arithmetic_coding,
                "Use arithmetic coding for JPEG.");
 
   // PNG options
@@ -285,17 +160,17 @@ int main(int argc, char** argv) {
                "  matters for textures that are filtered or premultiplied.");
 
   // ZIP options
-  app.add_flag("--zip-deflate", zip_deflate,
+  app.add_flag("--zip-deflate", options->zip.force_deflate,
                "Try deflate even if not compressed originally.");
 
   // JSON options
-  app.add_option("--json-lossy", json_lossy,
+  app.add_option("--json-lossy", options->json_lossy_tolerance,
                  "Enable lossy JSON number optimisation with given relative tolerance.\n"
                  "  Numbers are shortened when the relative error is within the tolerance.\n"
                  "  Example: 4.9999999999999->5, 3.2333333333->3.23333 (with 1e-6).\n"
                  "  Default when omitted: 0 (lossless). Suggested value: 1e-6.");
 
-  app.add_option("paths", paths, "File or directory paths to process")
+  app.add_option("paths", request->paths, "File or directory paths to process")
       ->required();
 
 #ifdef _WIN32
@@ -312,38 +187,159 @@ int main(int argc, char** argv) {
 #endif  // _WIN32
   CLI11_PARSE(app, argc, argv);
 
-#ifdef _WIN32
   // Any options given -> do not pause
   if (argc > 1)
-    is_pause = false;
-#endif  // _WIN32
+    request->pause = false;
 
-  // Apply parsed flags to statics
-  if (quiet) {
-    cout.setstate(std::ios::failbit);
-    is_verbose = false;
-  }
+  options->png.lossy_transparent = !png_lossless_transparent;
+  if (request->quiet)
+    options->verbose = false;
 
-  if (parallel_processing && is_verbose) {
+  if (options->parallel && options->verbose) {
     cerr << "Verbose logs not supported in parallel mode." << endl;
     return 1;
   }
+  return std::nullopt;
+}
 
-  Jpeg::keep_exif_ = keep_exif;
-  Jpeg::keep_icc_profile_ = keep_icc;
-  Png::keep_icc_profile_ = keep_icc;
-  Jpeg::keep_all_metadata_ = jpeg_keep_all;
-  Jpeg::force_arithmetic_coding_ = jpeg_arithmetic;
-  zopflipng_lossy_transparent = !png_lossless_transparent;
-  Zip::force_deflate_ = zip_deflate;
-  json_lossy_tolerance = json_lossy;
+struct LeanifyResult {
+  size_t new_size = 0;
+  bool reused = false;  // taken from the library cache
+};
 
+// Leanifies |data| in place, taking the result from the library cache when there is one and storing it otherwise.
+LeanifyResult LeanifyBuffer(std::vector<uint8_t>& data, const std::filesystem::path& file_path,
+                            const std::string& filename) {
+  const size_t original_size = data.size();
+  const std::string tag = GetOptions().CacheTag(file_path);
+  auto entry = Library::GetEntry(data.data(), original_size, tag.c_str());
+  if (entry && entry->isExists()) {
+    size_t loaded = entry->Load(data.data(), original_size);
+    if (loaded)
+      return { loaded, true };
+    // Library load failed (race condition or corrupt cache), process normally
+    return { LeanifyFile(data.data(), original_size, 0, filename), false };
+  }
+  size_t new_size = LeanifyFile(data.data(), original_size, 0, filename);
+  if (entry)
+    entry->Save(data.data(), new_size);
+  return { new_size, false };
+}
+
+// The line printed for a processed file.
+std::string FormatReport(const std::string& filename, size_t original_size, const LeanifyResult& result) {
+  std::string log;
+  if (GetOptions().parallel)
+    log = "Processed: " + filename + "\n";
+
+  const size_t new_size = result.new_size;
+  if (original_size > 0 && new_size <= original_size) {
+    log += BuildSize(original_size) + " -> " + BuildSize(new_size) +
+           (result.reused ? "\tReused: " : "\tLeanified: ") + BuildSize(original_size - new_size) + " (" +
+           ToString(100 - 100.0 * new_size / original_size) + "%)";
+  } else {
+    log += BuildSize(original_size) + " -> " + BuildSize(new_size);
+  }
+  return log;
+}
+
+// Reads, leanifies and (when smaller) writes back one file. Errors are reported and counted, never thrown.
+void ProcessFile(const std::filesystem::path& file_path) {
+  const std::string filename = PathToUtf8(file_path);
+  try {
+    if (!GetOptions().parallel)
+      cout << "Processing: " << filename << endl;
+
+    auto data = ReadFile(file_path);
+    if (!data) {
+      error_count++;
+      return;
+    }
+    if (data->empty())
+      return;
+
+    const size_t original_size = data->size();
+    const LeanifyResult result = LeanifyBuffer(*data, file_path, filename);
+    {
+      std::lock_guard<std::mutex> lock(OutputMutex());
+      cout << FormatReport(filename, original_size, result) << endl;
+    }
+
+    if (result.new_size < original_size && !WriteFile(file_path, data->data(), result.new_size)) {
+      cerr << "Error writing file: " << filename << endl;
+      error_count++;
+    }
+  } catch (const std::exception& e) {
+    cerr << "Error processing " << filename << ": " << e.what() << endl;
+    error_count++;
+  } catch (...) {
+    cerr << "Unknown error processing " << filename << endl;
+    error_count++;
+  }
+}
+
+// Expands the command-line paths into the list of files to process, each file once.
+std::vector<std::filesystem::path> CollectWorkItems(const std::vector<std::string>& paths) {
+  std::vector<std::filesystem::path> work_items;
+  for (const auto& path : paths) {
+    bool path_ok = true;
+    auto files = CollectFiles(PathFromUtf8(path), &path_ok);
+    if (!path_ok)
+      error_count++;
+    work_items.insert(work_items.end(), std::make_move_iterator(files.begin()), std::make_move_iterator(files.end()));
+  }
+  RemoveDuplicateFiles(&work_items);
+  return work_items;
+}
+
+// Processes the files, one task each, on one thread or (with -p) on all CPUs.
+void RunBatch(std::vector<std::filesystem::path> files) {
+  tf::Taskflow taskflow;
+  for (auto& file_path : files) {
+    taskflow.emplace([fp = std::move(file_path)]() { ProcessFile(fp); });
+  }
+
+  size_t parallel_tasks = 1;
+  if (GetOptions().parallel)
+    parallel_tasks = std::thread::hardware_concurrency();
+
+  tf::Executor executor(parallel_tasks);
+  executor.run(taskflow).wait();
+}
+
+void PauseIfNotTerminal(bool pause) {
+// pause if Leanify is not started in terminal
+// so that user can see the output instead of just a flash of a black box
+#ifdef _WIN32
+  if (pause)
+    system("pause");
+#else
+  (void)pause;
+#endif  // _WIN32
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  InstallSignalHandlers();
+#ifdef _WIN32
+  SetUnhandledExceptionFilter(CrashHandler);
+#endif
+
+  Options options;
+  Request request;
+  if (auto exit_code = ParseCommandLine(argc, argv, &options, &request))
+    return *exit_code;
+  SetOptions(options);
+
+  if (request.quiet)
+    cout.setstate(std::ios::failbit);
   cout << std::fixed;
   cout.precision(2);
 
-  if (!library_path.empty()) {
+  if (!request.library_path.empty()) {
     try {
-      Library::Initialize(library_path);
+      Library::Initialize(request.library_path);
       cout << "Library storage: " << Library::GetStorageName() << endl << endl;
     } catch (const std::runtime_error& e) {
       cerr << "Error: " << e.what() << endl << endl;
@@ -351,33 +347,7 @@ int main(int argc, char** argv) {
     }
   }
 
-  // Phase 1: Collect all file paths
-  std::vector<std::filesystem::path> work_items;
-  for (const auto& path : paths) {
-    bool path_ok = true;
-    auto files = CollectFiles(PathFromUtf8(path), &path_ok);
-    if (!path_ok)
-      error_count++;
-    work_items.insert(work_items.end(),
-                      std::make_move_iterator(files.begin()),
-                      std::make_move_iterator(files.end()));
-  }
-  RemoveDuplicateFiles(&work_items);
-
-  // Phase 2: Create tasks and execute
-  tf::Taskflow taskflow;
-  for (auto& file_path : work_items) {
-    taskflow.emplace([fp = std::move(file_path)]() {
-      ProcessFile(fp);
-    });
-  }
-
-  size_t parallel_tasks = 1;
-  if (parallel_processing)
-    parallel_tasks = std::thread::hardware_concurrency();
-
-  tf::Executor executor(parallel_tasks);
-  executor.run(taskflow).wait();
+  RunBatch(CollectWorkItems(request.paths));
 
   int errors = error_count.load();
   if (errors > 0)
@@ -385,7 +355,7 @@ int main(int argc, char** argv) {
   else
     cout << "Finished." << endl;
 
-  PauseIfNotTerminal();
+  PauseIfNotTerminal(request.pause);
 
   return errors > 0 ? 1 : 0;
 }

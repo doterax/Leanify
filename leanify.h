@@ -5,7 +5,8 @@
 #include <cstdint>
 #include <string>
 
-extern int max_depth;
+#include "options.h"
+
 
 size_t LeanifyFile(void* file_pointer, size_t file_size, size_t size_leanified = 0,
                    const std::string& filename = "", int depth = 1);

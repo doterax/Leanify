@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "base64.h"
+#include "../options.h"
 
 using std::cout;
 using std::endl;
@@ -64,7 +65,7 @@ size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
     if (*(end - 1) == '\r')
       end--;
 
-    if (is_verbose) {
+    if (GetOptions().verbose) {
       cout << string(reinterpret_cast<char*>(photo_magic), start + 12 - photo_magic) << "... found at offset 0x"
            << std::hex << photo_magic - fp_ << std::dec << endl;
     }

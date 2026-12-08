@@ -7,12 +7,9 @@
 #include <mozjpeg/jpeglib.h>
 
 #include "../utils.h"
+#include "../options.h"
 
 const uint8_t Jpeg::header_magic[] = { 0xFF, 0xD8, 0xFF };
-bool Jpeg::keep_exif_ = false;
-bool Jpeg::keep_icc_profile_ = false;
-bool Jpeg::keep_all_metadata_ = false;
-bool Jpeg::force_arithmetic_coding_ = false;
 
 namespace {
 
@@ -40,7 +37,7 @@ void CompressJpeg(const j_decompress_ptr srcinfo, jvirt_barray_ptr* coef_arrays,
 
   jpeg_create_compress(&dstinfo);
 
-  if (is_verbose) {
+  if (GetOptions().verbose) {
     dstinfo.err->trace_level++;
   }
   if (baseline) {
@@ -105,7 +102,7 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   jpeg_save_markers(&srcinfo, JPEG_APP0 + 1, 0xFFFF);
   // Always save APP2: it holds both ICC profiles and the MPF index checked below.
   jpeg_save_markers(&srcinfo, JPEG_APP0 + 2, 0xFFFF);
-  if (keep_all_metadata_) {
+  if (GetOptions().jpeg.keep_all_metadata) {
     // Save the rest APPn markers.
     for (int i = 3; i < 16; i++)
       jpeg_save_markers(&srcinfo, JPEG_APP0 + i, 0xFFFF);
@@ -126,7 +123,7 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
     }
   }
 
-  if (!keep_exif_ && !keep_all_metadata_) {
+  if (!GetOptions().jpeg.keep_exif && !GetOptions().jpeg.keep_all_metadata) {
     for (auto marker = srcinfo.marker_list; marker; marker = marker->next) {
       if (marker->marker == JPEG_APP0 + 1) {
         // Tag number: 0x0112, data format: unsigned short(3), number of components: 1
@@ -166,18 +163,18 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   unsigned long outsize = 0;
 
   // Try progressive unless fast mode.
-  if (!is_fast) {
-    CompressJpeg(&srcinfo, coef_arrays, false, srcinfo.arith_code || force_arithmetic_coding_,
-                 keep_all_metadata_ || keep_exif_, keep_all_metadata_ || keep_icc_profile_, &outbuffer, &outsize);
+  if (!GetOptions().fast) {
+    CompressJpeg(&srcinfo, coef_arrays, false, srcinfo.arith_code || GetOptions().jpeg.force_arithmetic_coding,
+                 GetOptions().jpeg.keep_all_metadata || GetOptions().jpeg.keep_exif, GetOptions().jpeg.keep_all_metadata || GetOptions().keep_icc_profile, &outbuffer, &outsize);
   }
 
   // Try baseline if fast mode or small file.
-  if (is_fast || size_ < 32768) {
+  if (GetOptions().fast || size_ < 32768) {
     uint8_t* baseline_buffer = nullptr;
     unsigned long baseline_size = 0;
 
-    CompressJpeg(&srcinfo, coef_arrays, true, srcinfo.arith_code || force_arithmetic_coding_,
-                 keep_all_metadata_ || keep_exif_, keep_all_metadata_ || keep_icc_profile_, &baseline_buffer,
+    CompressJpeg(&srcinfo, coef_arrays, true, srcinfo.arith_code || GetOptions().jpeg.force_arithmetic_coding,
+                 GetOptions().jpeg.keep_all_metadata || GetOptions().jpeg.keep_exif, GetOptions().jpeg.keep_all_metadata || GetOptions().keep_icc_profile, &baseline_buffer,
                  &baseline_size);
     if (baseline_size < outsize) {
       free(outbuffer);

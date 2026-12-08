@@ -6,6 +6,7 @@
 #include <string>
 
 #include "base64.h"
+#include "../options.h"
 
 using std::cout;
 using std::endl;
@@ -48,7 +49,7 @@ size_t Mime::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
 
-    if (is_verbose) {
+    if (GetOptions().verbose) {
       cout << string(reinterpret_cast<char*>(start), 8) << "... found at offset 0x" << std::hex << start - fp_
            << std::dec << endl;
     }

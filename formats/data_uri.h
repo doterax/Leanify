@@ -2,8 +2,8 @@
 #define FORMATS_DATA_URI_H_
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_verbose;
 
 class DataURI : public Format {
  public:

@@ -14,6 +14,7 @@
 
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
 using std::cerr;
 using std::endl;
@@ -78,7 +79,7 @@ bool LZMADecompress(const uint8_t* src, size_t src_len, uint8_t* dst, size_t dst
 
 size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
   char compression = *fp_;
-  if (is_fast && compression != 'F')
+  if (GetOptions().fast && compression != 'F')
     return Format::Leanify(size_leanified);
 
   if (size_ < 8) {
@@ -256,7 +257,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
   VerbosePrint("Uncompressed SWF tags leanified: ", tag_size_leanified);
   in_len -= tag_size_leanified;
 
-  if (is_fast) {
+  if (GetOptions().fast) {
     // write header
     fp_ -= size_leanified;
     memmove(fp_, fp_ + size_leanified, 4);
@@ -315,7 +316,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     // compress with deflate
     ZopfliOptions zopfli_options;
     ZopfliInitOptions(&zopfli_options);
-    zopfli_options.numiterations = iterations;
+    zopfli_options.numiterations = GetOptions().iterations;
 
     size_t new_size = 0;
     uint8_t* out_buffer = nullptr;

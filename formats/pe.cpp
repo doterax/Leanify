@@ -7,6 +7,7 @@
 
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
 using std::cerr;
 using std::endl;
@@ -242,7 +243,7 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
       }
 
       for (auto& res : rsrc_data_) {
-        if (depth_ < max_depth) {
+        if (depth_ < GetOptions().max_depth) {
           // print resource name
           PrintFileName(res.name, depth_ + 1);
         }

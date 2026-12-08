@@ -7,8 +7,8 @@
 #include <mutex>
 #include <string>
 
-extern int max_depth;
-extern bool is_verbose;
+#include "options.h"
+
 
 #ifdef _MSC_VER
 #define BSWAP32(x) _byteswap_ulong(x)
@@ -37,7 +37,7 @@ std::string ShrinkSpace(const char* value);
 
 template <typename T>
 void VerbosePrint(const T& t) {
-  if (!is_verbose)
+  if (!GetOptions().verbose)
     return;
 
   std::cout << t << std::endl;
@@ -45,7 +45,7 @@ void VerbosePrint(const T& t) {
 
 template <typename T, typename... Args>
 void VerbosePrint(const T& t, const Args&... args) {
-  if (!is_verbose)
+  if (!GetOptions().verbose)
     return;
 
   std::cout << t;

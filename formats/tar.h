@@ -2,8 +2,8 @@
 #define FORMATS_TAR_H_
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_verbose;
 
 class Tar : public Format {
  public:

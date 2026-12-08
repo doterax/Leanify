@@ -9,6 +9,7 @@
 
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
 using std::cerr;
 using std::endl;
@@ -144,7 +145,7 @@ size_t Tar::Leanify(size_t size_leanified /*= 0*/) {
     // align to 512
     size_t size_aligned = RoundUp(original_size, kBlockSize);
     if (original_size) {
-      if (IsRegularFile(type) && depth_ < max_depth) {
+      if (IsRegularFile(type) && depth_ < GetOptions().max_depth) {
         string filename = EntryName(p_write);
         PrintFileName(filename, depth_ + 1);
 

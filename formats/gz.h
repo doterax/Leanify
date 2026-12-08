@@ -2,9 +2,8 @@
 #define FORMATS_GZ_H_
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_fast;
-extern int iterations;
 
 class Gz : public Format {
  public:

@@ -11,6 +11,7 @@
 #include "../utils.h"
 #include "base64.h"
 #include "data_uri.h"
+#include "../options.h"
 
 using std::map;
 using std::string;
@@ -301,7 +302,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
   // if the XML is fb2 file
   if (doc_.child("FictionBook")) {
     VerbosePrint("FB2 detected.");
-    if (depth_ < max_depth) {
+    if (depth_ < GetOptions().max_depth) {
       pugi::xml_node root = doc_.child("FictionBook");
 
       // iterate through all binary element

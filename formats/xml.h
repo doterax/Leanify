@@ -4,8 +4,8 @@
 #include <pugixml/pugixml.hpp>
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_verbose;
 
 class Xml : public Format {
  public:

@@ -6,6 +6,7 @@
 
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
 using std::cerr;
 using std::cout;
@@ -85,7 +86,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
       continue;
     }
 
-    if (depth_ < max_depth) {
+    if (depth_ < GetOptions().max_depth) {
       // output filename
       char mbs[256] = { 0 };
       UTF16toMBS(file_name, p_index - reinterpret_cast<uint8_t*>(file_name), mbs, sizeof(mbs));

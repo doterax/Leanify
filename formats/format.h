@@ -32,7 +32,7 @@ class Format {
   // size of the file
   size_t size_;
   // current recursion depth for nested format processing
-  int depth_;
+  int depth_ = 1;
 };
 
 #endif  // FORMATS_FORMAT_H_

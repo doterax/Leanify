@@ -5,6 +5,7 @@
 #include <string>
 
 #include "base64.h"
+#include "../options.h"
 
 using std::cout;
 using std::endl;
@@ -52,7 +53,7 @@ size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
       }
     }
 
-    if (is_verbose) {
+    if (GetOptions().verbose) {
       cout << string(reinterpret_cast<char*>(data_magic), std::min(start + 8, end) - data_magic) << "... found";
       if (!single_mode_) {
         cout << " at offset 0x" << std::hex << data_magic - fp_ << std::dec;

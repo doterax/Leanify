@@ -9,16 +9,15 @@
 
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
 using std::cerr;
 using std::cout;
 using std::endl;
 using std::vector;
 
-extern bool zopflipng_lossy_transparent;
 
 const uint8_t Png::header_magic[] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
-bool Png::keep_icc_profile_ = false;
 
 size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   // header
@@ -79,13 +78,13 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
                           // tRNS must be before IDAT according to PNG spec
           return idat_addr != nullptr;
         case 0x50434369:  // iCCP     ICC profile
-          return !keep_icc_profile_;
+          return !GetOptions().keep_icc_profile;
         default:
           return true;
       }
     }();
     if (should_remove) {
-      if (is_verbose) {
+      if (GetOptions().verbose) {
         // chunk name
         for (int i = 4; i < 8; i++)
           cout << static_cast<char>(p_read[i]);
@@ -113,19 +112,19 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
 
   {
     ZopfliPNGOptions zopflipng_options;
-    zopflipng_options.use_zopfli = !is_fast;
-    zopflipng_options.lossy_transparent = zopflipng_lossy_transparent;
+    zopflipng_options.use_zopfli = !GetOptions().fast;
+    zopflipng_options.lossy_transparent = GetOptions().png.lossy_transparent;
     // see the switch above for information about these chunks
     zopflipng_options.keepchunks = { "acTL", "fcTL", "fdAT", "npTc" };
-    if (keep_icc_profile_)
+    if (GetOptions().keep_icc_profile)
       zopflipng_options.keepchunks.push_back("iCCP");
-    zopflipng_options.num_iterations = iterations;
-    zopflipng_options.num_iterations_large = iterations;
+    zopflipng_options.num_iterations = GetOptions().iterations;
+    zopflipng_options.num_iterations_large = GetOptions().iterations;
 
     const vector<uint8_t> origpng(fp_, fp_ + size_);
     vector<uint8_t> resultpng;
 
-    if (!ZopfliPNGOptimize(origpng, zopflipng_options, is_verbose, &resultpng)) {
+    if (!ZopfliPNGOptimize(origpng, zopflipng_options, GetOptions().verbose, &resultpng)) {
       // only use the result PNG if it is smaller
       // sometimes the original PNG is already highly optimized
       // then maybe ZopfliPNG will produce bigger file

@@ -9,6 +9,7 @@
 
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
 using std::cerr;
 using std::endl;
@@ -100,7 +101,7 @@ size_t Gz::Leanify(size_t size_leanified /*= 0*/) {
   // XFL: maximum compression
   *(p_write - 2) = 2;
 
-  if (is_fast) {
+  if (GetOptions().fast) {
     memmove(p_write, p_read, original_size + kTrailerSize);
     fp_ -= size_leanified;
     size_ = p_write + original_size + kTrailerSize - fp_;
@@ -126,7 +127,7 @@ size_t Gz::Leanify(size_t size_leanified /*= 0*/) {
 
   ZopfliOptions options;
   ZopfliInitOptions(&options);
-  options.numiterations = iterations;
+  options.numiterations = GetOptions().iterations;
 
   uint8_t bp = 0, *out = nullptr;
   size_t outsize = 0;

@@ -19,11 +19,11 @@
 #endif
 
 #include "format.h"
+#include "../options.h"
 
 // Global tolerance for lossy JSON number optimization.
 // 0.0  = lossless: comments and whitespace removed, numbers respelled only when their exact decimal value is kept
 // >0.0 = lossy: additionally shorten non-integer numbers within this relative tolerance
-extern double json_lossy_tolerance;
 
 class Json : public Format {
  public:

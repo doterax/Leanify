@@ -28,6 +28,7 @@
 #include "formats/xml.h"
 #include "formats/zip.h"
 #include "utils.h"
+#include "options.h"
 
 using std::cerr;
 using std::endl;
@@ -74,8 +75,8 @@ bool Inflate(const uint8_t* src, size_t src_len, bool zlib, uint8_t** out, size_
 }
 
 std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const string& filename, int depth) {
-  if (depth > max_depth) {
-    VerbosePrint("Max depth ", max_depth, " reached, skipping.");
+  if (depth > GetOptions().max_depth) {
+    VerbosePrint("Max depth ", GetOptions().max_depth, " reached, skipping.");
     return std::make_unique<Format>(file_pointer, file_size, depth);
   }
 
@@ -195,7 +196,7 @@ size_t LeanifyFile(void* file_pointer, size_t file_size, size_t size_leanified /
 }
 
 size_t ZlibRecompress(uint8_t* src, size_t src_len, size_t size_leanified /*= 0*/) {
-  if (!is_fast) {
+  if (!GetOptions().fast) {
     size_t uncompressed_size = 0;
     uint8_t* buffer = nullptr;
     if (!Inflate(src, src_len, /*zlib=*/true, &buffer, &uncompressed_size)) {
@@ -203,7 +204,7 @@ size_t ZlibRecompress(uint8_t* src, size_t src_len, size_t size_leanified /*= 0*
     } else {
       ZopfliOptions zopfli_options;
       ZopfliInitOptions(&zopfli_options);
-      zopfli_options.numiterations = iterations;
+      zopfli_options.numiterations = GetOptions().iterations;
 
       size_t new_size = 0;
       uint8_t* out_buffer = nullptr;
