@@ -4,7 +4,6 @@
 #include <cstring>
 #include <iostream>
 
-#include <zopfli/deflate.h>
 #include <zopflipng/lodepng/lodepng.h>
 
 #include "../bytes.h"
@@ -101,39 +100,28 @@ size_t Gz::Leanify(size_t size_leanified /*= 0*/) {
   uint32_t uncompressed_size = ReadLE32(data_end + 4);
   uint32_t crc = ReadLE32(data_end);
 
-  size_t actual_uncompressed_size = 0;
-  uint8_t* buffer = nullptr;
-  if (!Inflate(p_read, original_size, /*zlib=*/false, &buffer, &actual_uncompressed_size) ||
-      actual_uncompressed_size != uncompressed_size || crc != lodepng_crc32(buffer, uncompressed_size)) {
+  MallocBuffer buffer;
+  if (!Inflate(p_read, original_size, /*zlib=*/false, &buffer) || buffer.size != uncompressed_size ||
+      crc != lodepng_crc32(buffer.get(), uncompressed_size)) {
     cerr << "GZ corrupted!" << endl;
-    free(buffer);
     memmove(p_write, p_read, original_size + kTrailerSize);
     fp_ -= size_leanified;
     size_ = p_write + original_size + kTrailerSize - fp_;
     return size_;
   }
 
-  uncompressed_size = LeanifyFile(buffer, uncompressed_size, 0, filename, depth_ + 1);
+  uncompressed_size = LeanifyFile(buffer.get(), uncompressed_size, 0, filename, depth_ + 1);
 
-  ZopfliOptions options;
-  ZopfliInitOptions(&options);
-  options.numiterations = GetOptions().iterations;
-
-  uint8_t bp = 0, *out = nullptr;
-  size_t outsize = 0;
-  ZopfliDeflate(&options, 2, 1, buffer, uncompressed_size, &bp, &out, &outsize);
-
-  if (outsize < original_size) {
-    memcpy(p_write, out, outsize);
-    p_write += outsize;
-    WriteLE32(p_write, lodepng_crc32(buffer, uncompressed_size));
+  MallocBuffer out = ZopfliDeflateRaw(buffer.get(), uncompressed_size);
+  if (out.size < original_size) {
+    memcpy(p_write, out.get(), out.size);
+    p_write += out.size;
+    WriteLE32(p_write, lodepng_crc32(buffer.get(), uncompressed_size));
     WriteLE32(p_write + 4, uncompressed_size);
   } else {
     memmove(p_write, p_read, original_size + kTrailerSize);
     p_write += original_size;
   }
-  free(buffer);
-  free(out);
   fp_ -= size_leanified;
   size_ = p_write + kTrailerSize - fp_;
   return size_;

@@ -6,6 +6,7 @@
 #include <iostream>
 #include <memory>
 
+#include <zopfli/deflate.h>
 #include <zopfli/zlib_container.h>
 #include <zopflipng/lodepng/lodepng.h>
 
@@ -54,24 +55,60 @@ bool ReserveDecompressBudget(uint64_t size) {
   return true;
 }
 
-bool Inflate(const uint8_t* src, size_t src_len, bool zlib, uint8_t** out, size_t* out_len) {
-  *out = nullptr;
-  *out_len = 0;
+DecompressBudgetScope::DecompressBudgetScope(size_t file_size) : saved_budget_(decompress_budget) {
+  decompress_budget = std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
+}
+
+DecompressBudgetScope::~DecompressBudgetScope() {
+  decompress_budget = saved_budget_;
+}
+
+bool Inflate(const uint8_t* src, size_t src_len, bool zlib, MallocBuffer* out) {
+  *out = MallocBuffer();
   if (decompress_budget == 0)
     return false;
   LodePNGDecompressSettings settings = lodepng_default_decompress_settings;
   settings.max_output_size = static_cast<size_t>(std::min<uint64_t>(decompress_budget, SIZE_MAX));
-  unsigned error = zlib ? lodepng_zlib_decompress(out, out_len, src, src_len, &settings)
-                        : lodepng_inflate(out, out_len, src, src_len, &settings);
-  if (error || !*out || !ReserveDecompressBudget(*out_len)) {
+  uint8_t* data = nullptr;
+  size_t size = 0;
+  unsigned error = zlib ? lodepng_zlib_decompress(&data, &size, src, src_len, &settings)
+                        : lodepng_inflate(&data, &size, src, src_len, &settings);
+  MallocBuffer result{ std::unique_ptr<uint8_t[], FreeDeleter>(data), size };
+  if (error || !data || !ReserveDecompressBudget(size)) {
     if (error == 109)  // lodepng: max_output_size exceeded
       cerr << "Decompressed data exceeds the size limit, skipping." << endl;
-    free(*out);
-    *out = nullptr;
-    *out_len = 0;
     return false;
   }
+  *out = std::move(result);
   return true;
+}
+
+namespace {
+
+ZopfliOptions MakeZopfliOptions() {
+  ZopfliOptions options;
+  ZopfliInitOptions(&options);
+  options.numiterations = GetOptions().iterations;
+  return options;
+}
+
+}  // namespace
+
+MallocBuffer ZopfliDeflateRaw(const uint8_t* data, size_t size) {
+  ZopfliOptions options = MakeZopfliOptions();
+  uint8_t bp = 0;
+  uint8_t* out = nullptr;
+  size_t out_size = 0;
+  ZopfliDeflate(&options, 2, 1, data, size, &bp, &out, &out_size);
+  return { std::unique_ptr<uint8_t[], FreeDeleter>(out), out_size };
+}
+
+MallocBuffer ZopfliZlib(const uint8_t* data, size_t size) {
+  ZopfliOptions options = MakeZopfliOptions();
+  uint8_t* out = nullptr;
+  size_t out_size = 0;
+  ZopfliZlibCompress(&options, data, size, &out, &out_size);
+  return { std::unique_ptr<uint8_t[], FreeDeleter>(out), out_size };
 }
 
 std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const string& filename, int depth) {
@@ -188,34 +225,21 @@ size_t LeanifyFile(void* file_pointer, size_t file_size, size_t size_leanified /
   if (file_pointer == nullptr || file_size == 0) {
     return file_size;
   }
-  // A new top-level file starts with a fresh decompression budget. Nested calls always use depth > 1.
-  if (depth == 1)
-    decompress_budget = std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
   auto f = GetType(file_pointer, file_size, filename, depth);
   return f->Leanify(size_leanified);
 }
 
 size_t ZlibRecompress(uint8_t* src, size_t src_len, size_t size_leanified /*= 0*/) {
   if (!GetOptions().fast) {
-    size_t uncompressed_size = 0;
-    uint8_t* buffer = nullptr;
-    if (!Inflate(src, src_len, /*zlib=*/true, &buffer, &uncompressed_size)) {
+    MallocBuffer uncompressed;
+    if (!Inflate(src, src_len, /*zlib=*/true, &uncompressed)) {
       cerr << "Decompress Zlib data failed." << endl;
     } else {
-      ZopfliOptions zopfli_options;
-      ZopfliInitOptions(&zopfli_options);
-      zopfli_options.numiterations = GetOptions().iterations;
-
-      size_t new_size = 0;
-      uint8_t* out_buffer = nullptr;
-      ZopfliZlibCompress(&zopfli_options, buffer, uncompressed_size, &out_buffer, &new_size);
-      free(buffer);
-      if (new_size < src_len) {
-        memcpy(src - size_leanified, out_buffer, new_size);
-        free(out_buffer);
-        return new_size;
+      MallocBuffer compressed = ZopfliZlib(uncompressed.get(), uncompressed.size);
+      if (compressed.size < src_len) {
+        memcpy(src - size_leanified, compressed.get(), compressed.size);
+        return compressed.size;
       }
-      free(out_buffer);
     }
   }
 

@@ -211,6 +211,8 @@ struct LeanifyResult {
 LeanifyResult LeanifyBuffer(std::vector<uint8_t>& data, const std::filesystem::path& file_path,
                             const std::string& filename) {
   const size_t original_size = data.size();
+  // Limits how much this file may decompress in total, across all nesting levels (zip bombs).
+  DecompressBudgetScope budget(original_size);
   const std::string tag = GetOptions().CacheTag(file_path);
   auto entry = Library::GetEntry(data.data(), original_size, tag.c_str());
   if (entry && entry->isExists()) {

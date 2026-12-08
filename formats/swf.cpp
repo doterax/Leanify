@@ -9,7 +9,6 @@
 #include <LZMA/Alloc.h>
 #include <LZMA/LzmaDec.h>
 #include <LZMA/LzmaEnc.h>
-#include <zopfli/zlib_container.h>
 #include <zopflipng/lodepng/lodepng.h>
 
 #include "../bytes.h"
@@ -96,18 +95,17 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
   }
   in_len -= 8;
 
-  // if SWF is compressed, decompress it first
+  // If SWF is compressed, decompress it first. in_buffer then points into one of these, which own the data.
+  MallocBuffer inflated;
+  vector<uint8_t> lzma_decoded;
   if (compression == 'C') {
     // deflate
     VerbosePrint("SWF is compressed with deflate.");
-    size_t uncompressed_size = 0;
-    uint8_t* buffer = nullptr;
-    if (!Inflate(in_buffer, size_ - 8, /*zlib=*/true, &buffer, &uncompressed_size) || uncompressed_size != in_len) {
+    if (!Inflate(in_buffer, size_ - 8, /*zlib=*/true, &inflated) || inflated.size != in_len) {
       cerr << "SWF file corrupted!" << endl;
-      free(buffer);
       return Format::Leanify(size_leanified);
     }
-    in_buffer = buffer;
+    in_buffer = inflated.get();
   } else if (compression == 'Z') {
     // LZMA
     VerbosePrint("SWF is compressed with LZMA.");
@@ -122,15 +120,14 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
       cerr << "Decompressed data exceeds the size limit, skipping." << endl;
       return Format::Leanify(size_leanified);
     }
-    uint8_t* dst_buffer = new uint8_t[in_len];
+    lzma_decoded.resize(in_len);
     // check compressed length
     if (ReadLE32(in_buffer) != size_ - 12 - LZMA_PROPS_SIZE ||
-        !LZMADecompress(in_buffer + 4, size_ - 12, dst_buffer, in_len)) {
+        !LZMADecompress(in_buffer + 4, size_ - 12, lzma_decoded.data(), in_len)) {
       cerr << "SWF file corrupted!" << endl;
-      delete[] dst_buffer;
       return Format::Leanify(size_leanified);
     }
-    in_buffer = dst_buffer;
+    in_buffer = lzma_decoded.data();
   } else {
     VerbosePrint("SWF is not compressed.");
     if (in_len + 8 > size_) {
@@ -316,13 +313,8 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     }
   } else {
     // compress with deflate
-    ZopfliOptions zopfli_options;
-    ZopfliInitOptions(&zopfli_options);
-    zopfli_options.numiterations = GetOptions().iterations;
-
-    size_t new_size = 0;
-    uint8_t* out_buffer = nullptr;
-    ZopfliZlibCompress(&zopfli_options, in_buffer, in_len, &out_buffer, &new_size);
+    MallocBuffer compressed = ZopfliZlib(in_buffer, in_len);
+    const size_t new_size = compressed.size;
     if (new_size + 8 < size_) {
       size_ = new_size + 8;
 
@@ -335,18 +327,11 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
       // decompressed size (including header)
       WriteLE32(fp_ + 4, in_len + 8);
 
-      memcpy(fp_ + 8, out_buffer, new_size);
+      memcpy(fp_ + 8, compressed.get(), new_size);
     } else {
       keep_uncompressed_or_original();
     }
-    free(out_buffer);
   }
-
-  // free decompressed data
-  if (compression == 'C')
-    free(in_buffer);
-  else if (compression == 'Z')
-    delete[] in_buffer;
 
   return size_;
 }

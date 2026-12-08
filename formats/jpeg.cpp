@@ -159,6 +159,8 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   /* Read source file as DCT coefficients */
   auto coef_arrays = jpeg_read_coefficients(&srcinfo);
 
+  // Raw malloc'ed buffers on purpose: mozjpeg reports errors by longjmp back to the setjmp above, and a longjmp that
+  // skips the destructor of an object like unique_ptr is undefined behaviour. A corrupt file can at worst leak them.
   uint8_t* outbuffer = nullptr;
   unsigned long outsize = 0;
 

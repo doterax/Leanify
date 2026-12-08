@@ -250,16 +250,13 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
         cd_header.compressed_size = local_header->compressed_size = new_size;
         cd_header.uncompressed_size = local_header->uncompressed_size = new_size;
         if (GetOptions().zip.force_deflate) {
-          uint8_t bp = 0, *compress_buf = nullptr;
-          size_t deflate_size = 0;
-          ZopfliDeflate(&zopfli_options_, 2, 1, p_write, new_size, &bp, &compress_buf, &deflate_size);
-          if (deflate_size < new_size) {
+          MallocBuffer deflated = ZopfliDeflateRaw(p_write, new_size);
+          if (deflated.size < new_size) {
             // switch to deflate
             cd_header.compression_method = local_header->compression_method = 8;
-            cd_header.compressed_size = local_header->compressed_size = deflate_size;
-            memcpy(p_write, compress_buf, deflate_size);
+            cd_header.compressed_size = local_header->compressed_size = static_cast<uint32_t>(deflated.size);
+            memcpy(p_write, deflated.get(), deflated.size);
           }
-          free(compress_buf);
         }
         p_write += local_header->compressed_size;
       }
@@ -281,25 +278,23 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     // decompress
-    size_t decompressed_size = 0;
-    uint8_t* decompress_buf = nullptr;
-    if (!Inflate(p_read, local_header->compressed_size, /*zlib=*/false, &decompress_buf, &decompressed_size) ||
-        decompressed_size != local_header->uncompressed_size ||
-        local_header->crc32 != lodepng_crc32(decompress_buf, local_header->uncompressed_size)) {
+    MallocBuffer decompressed;
+    if (!Inflate(p_read, local_header->compressed_size, /*zlib=*/false, &decompressed) ||
+        decompressed.size != local_header->uncompressed_size ||
+        local_header->crc32 != lodepng_crc32(decompressed.get(), local_header->uncompressed_size)) {
       cerr << "Decompression failed or CRC32 mismatch, skipping this file." << endl;
-      free(decompress_buf);
       memmove(p_write, p_read, local_header->compressed_size);
       p_write += local_header->compressed_size;
       continue;
     }
 
     // Leanify uncompressed file
-    uint32_t new_uncomp_size = LeanifyFile(decompress_buf, decompressed_size, 0, filename, depth_ + 1);
+    uint8_t* const decompress_buf = decompressed.get();
+    uint32_t new_uncomp_size = LeanifyFile(decompress_buf, decompressed.size, 0, filename, depth_ + 1);
 
     // recompress
-    uint8_t bp = 0, *compress_buf = nullptr;
-    size_t new_comp_size = 0;
-    ZopfliDeflate(&zopfli_options_, 2, 1, decompress_buf, new_uncomp_size, &bp, &compress_buf, &new_comp_size);
+    MallocBuffer compressed = ZopfliDeflateRaw(decompress_buf, new_uncomp_size);
+    const size_t new_comp_size = compressed.size;
 
     // switch to store if deflate makes file larger
     if (new_uncomp_size <= new_comp_size && new_uncomp_size <= local_header->compressed_size) {
@@ -312,14 +307,11 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
       cd_header.crc32 = local_header->crc32 = lodepng_crc32(decompress_buf, new_uncomp_size);
       cd_header.compressed_size = local_header->compressed_size = new_comp_size;
       cd_header.uncompressed_size = local_header->uncompressed_size = new_uncomp_size;
-      memcpy(p_write, compress_buf, new_comp_size);
+      memcpy(p_write, compressed.get(), new_comp_size);
     } else {
       memmove(p_write, p_read, local_header->compressed_size);
     }
     p_write += local_header->compressed_size;
-
-    free(decompress_buf);
-    free(compress_buf);
   }
 
   // central directory offset
