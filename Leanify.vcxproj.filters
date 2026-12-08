@@ -39,9 +39,6 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="formats\bmp.cpp">
-      <Filter>Source Files\formats</Filter>
-    </ClCompile>
     <ClCompile Include="formats\gft.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
@@ -277,9 +274,6 @@
     </ClInclude>
     <ClInclude Include="options.h">
       <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="formats\bmp.h">
-      <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\format.h">
       <Filter>Header Files\formats</Filter>

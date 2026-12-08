@@ -8,7 +8,6 @@
 #include "../log.h"
 #include "../bytes.h"
 #include "../utils.h"
-#include "bmp.h"
 #include "png.h"
 
 using std::vector;
@@ -32,12 +31,27 @@ PACK(struct IconDirEntry {
 
 namespace {
 
+// The DIB header of an icon image (BITMAPINFOHEADER in wingdi.h).
+PACK(struct BitmapInfoHeader {
+  uint32_t biSize;
+  int32_t biWidth;
+  int32_t biHeight;
+  uint16_t biPlanes;
+  uint16_t biBitCount;
+  uint32_t biCompression;
+  uint32_t biSizeImage;
+  int32_t biXPelsPerMeter;
+  int32_t biYPelsPerMeter;
+  uint32_t biClrUsed;
+  uint32_t biClrImportant;
+});
+
 // Converts a 256x256 32-bit BI_RGB icon image (a DIB without file header, |size| bytes) to an optimized PNG.
 // Returns an empty vector when the image is not of that kind or the conversion fails.
 vector<uint8_t> TryConvertBmpToPng(const uint8_t* data, size_t size) {
-  if (size < sizeof(Bmp::BITMAPINFOHEADER))
+  if (size < sizeof(BitmapInfoHeader))
     return {};
-  auto dib = reinterpret_cast<const Bmp::BITMAPINFOHEADER*>(data);
+  auto dib = reinterpret_cast<const BitmapInfoHeader*>(data);
   if (!(dib->biSize >= 40 && dib->biWidth == 256 && dib->biHeight == 512 &&  // DIB in ICO always has double height
         dib->biPlanes == 1 && dib->biBitCount == 32 &&                       // only support RGBA for now
         dib->biCompression == 0 &&                                           // BI_RGB aka no compression
