@@ -63,6 +63,20 @@ bool HeaderChecksumMatches(const uint8_t* header) {
   return ParseOctal(header + 148, 8, &stored) && stored == static_cast<uint64_t>(CalcChecksum(header));
 }
 
+// Full entry name: the name field is only NUL-terminated when shorter than 100 bytes, and ustar archives keep the
+// leading part of long paths in a separate prefix field.
+string EntryName(const uint8_t* header) {
+  const char* name = reinterpret_cast<const char*>(header);
+  string result(name, strnlen(name, 100));
+  if (memcmp(header + 257, "ustar", 5) == 0) {
+    const char* prefix = reinterpret_cast<const char*>(header + 345);
+    size_t prefix_len = strnlen(prefix, 155);
+    if (prefix_len)
+      result = string(prefix, prefix_len) + "/" + result;
+  }
+  return result;
+}
+
 bool IsRegularFile(uint8_t type) {
   return type == 0 || type == '0';
 }
@@ -131,9 +145,7 @@ size_t Tar::Leanify(size_t size_leanified /*= 0*/) {
     size_t size_aligned = RoundUp(original_size, kBlockSize);
     if (original_size) {
       if (IsRegularFile(type) && depth_ < max_depth) {
-        // normal file; the name field is only NUL-terminated when shorter than 100 bytes
-        const char* name_field = reinterpret_cast<const char*>(p_write);
-        string filename(name_field, strnlen(name_field, 100));
+        string filename = EntryName(p_write);
         PrintFileName(filename, depth_ + 1);
 
         size_t new_size = LeanifyFile(p_read, original_size, p_read - p_write - kBlockSize, filename, depth_ + 1);

@@ -100,9 +100,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     VerbosePrint("SWF is compressed with deflate.");
     size_t uncompressed_size = 0;
     uint8_t* buffer = nullptr;
-    if (lodepng_zlib_decompress(&buffer, &uncompressed_size, in_buffer, size_ - 8,
-                                &lodepng_default_decompress_settings) ||
-        !buffer || uncompressed_size != in_len) {
+    if (!Inflate(in_buffer, size_ - 8, /*zlib=*/true, &buffer, &uncompressed_size) || uncompressed_size != in_len) {
       cerr << "SWF file corrupted!" << endl;
       free(buffer);
       return Format::Leanify(size_leanified);
@@ -117,6 +115,11 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     }
     // | 4 bytes         | 4 bytes   | 4 bytes       | 5 bytes    | n bytes   | 6 bytes         |
     // | 'ZWS' + version | scriptLen | compressedLen | LZMA props | LZMA data | LZMA end marker |
+    // The decompressed size comes from the header; charge it before allocating.
+    if (!ReserveDecompressBudget(in_len)) {
+      cerr << "Decompressed data exceeds the size limit, skipping." << endl;
+      return Format::Leanify(size_leanified);
+    }
     uint8_t* dst_buffer = new uint8_t[in_len];
     // check compressed length
     if (*(uint32_t*)in_buffer != size_ - 12 - LZMA_PROPS_SIZE ||
@@ -192,7 +195,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
         *(uint16_t*)(p - tag_size_leanified) = *(uint16_t*)p;
 
         // Leanify embedded image
-        size_t new_size = LeanifyFile(p + 2, tag_length - 2, tag_size_leanified, "", depth_);
+        size_t new_size = LeanifyFile(p + 2, tag_length - 2, tag_size_leanified, "", depth_ + 1);
 
         UpdateTagLength(p - tag_size_leanified, tag_header_length, 2 + new_size);
         tag_size_leanified += tag_length - 2 - new_size;
@@ -218,7 +221,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
         }
 
         // Leanify embedded image
-        size_t new_img_size = LeanifyFile(p + header_size, img_size, tag_size_leanified, "", depth_);
+        size_t new_img_size = LeanifyFile(p + header_size, img_size, tag_size_leanified, "", depth_ + 1);
         *(uint32_t*)(p + 2 - tag_size_leanified) = new_img_size;
 
         // recompress alpha data
@@ -244,6 +247,11 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     }
     p += tag_length;
   }
+
+  // If parsing stopped early (malformed tag, trailing bytes), the rest still has to move down with everything else.
+  uint8_t* const in_end = in_buffer + in_len;
+  if (p < in_end && tag_size_leanified)
+    memmove(p - tag_size_leanified, p, in_end - p);
 
   VerbosePrint("Uncompressed SWF tags leanified: ", tag_size_leanified);
   in_len -= tag_size_leanified;

@@ -66,6 +66,12 @@ PACK(struct EOCD {
   uint16_t comment_len;
 });
 
+// End offset of an entry's data, counting the local header, file name and extra field.
+uint64_t LocalEntryEnd(uint64_t local_offset, const LocalHeader& local_header, const CDHeader& cd_header) {
+  return local_offset + sizeof(LocalHeader) + local_header.filename_len + local_header.extra_field_len +
+         cd_header.compressed_size;
+}
+
 bool GetCDHeaders(const uint8_t* fp, size_t size, const EOCD& eocd, size_t zip_offset, vector<CDHeader>* out_cd_headers,
                   size_t* out_base_offset) {
   vector<CDHeader> cd_headers;
@@ -89,16 +95,27 @@ bool GetCDHeaders(const uint8_t* fp, size_t size, const EOCD& eocd, size_t zip_o
       cd_end += base_offset;
     }
     memcpy(&cd_header, p_cdheader, sizeof(CDHeader));
-    const uint8_t* p_local_header = fp + base_offset + cd_header.local_header_offset;
+    // The file name in the central directory must lie inside it.
+    if (p_cdheader + sizeof(CDHeader) + cd_header.filename_len > cd_end)
+      return false;
 
     // Check if local header magic matches.
-    if (p_local_header + sizeof(LocalHeader) + cd_header.filename_len + cd_header.compressed_size > fp + size ||
-        memcmp(p_local_header, Zip::header_magic, sizeof(Zip::header_magic)) != 0) {
+    const uint64_t local_offset = static_cast<uint64_t>(base_offset) + cd_header.local_header_offset;
+    if (local_offset + sizeof(LocalHeader) > size ||
+        memcmp(fp + local_offset, Zip::header_magic, sizeof(Zip::header_magic)) != 0) {
       return false;
     }
-    const LocalHeader* local_header = reinterpret_cast<const LocalHeader*>(p_local_header);
+    const uint8_t* p_local_header = fp + local_offset;
+    LocalHeader local_header;
+    memcpy(&local_header, p_local_header, sizeof(LocalHeader));
+    // The whole entry (local header, name, extra field and data) must lie inside the file. Without a data descriptor
+    // the local header must agree with the central directory about the data size.
+    if (!(local_header.flag & 8) && local_header.compressed_size != cd_header.compressed_size)
+      return false;
+    if (LocalEntryEnd(local_offset, local_header, cd_header) > size)
+      return false;
     // Check if file name matches.
-    if (local_header->filename_len != cd_header.filename_len ||
+    if (local_header.filename_len != cd_header.filename_len ||
         memcmp(p_local_header + sizeof(LocalHeader), p_cdheader + sizeof(CDHeader), cd_header.filename_len) != 0)
       return false;
 
@@ -111,9 +128,11 @@ bool GetCDHeaders(const uint8_t* fp, size_t size, const EOCD& eocd, size_t zip_o
             [](const CDHeader& a, const CDHeader& b) { return a.local_header_offset < b.local_header_offset; });
   // Check if there's any overlaps.
   for (size_t i = 1; i < cd_headers.size(); i++) {
-    if (cd_headers[i - 1].local_header_offset + sizeof(LocalHeader) + cd_headers[i - 1].filename_len +
-            cd_headers[i - 1].compressed_size >
-        cd_headers[i].local_header_offset) {
+    const uint64_t prev_offset = static_cast<uint64_t>(base_offset) + cd_headers[i - 1].local_header_offset;
+    LocalHeader prev_local;
+    memcpy(&prev_local, fp + prev_offset, sizeof(LocalHeader));
+    if (LocalEntryEnd(prev_offset, prev_local, cd_headers[i - 1]) >
+        static_cast<uint64_t>(base_offset) + cd_headers[i].local_header_offset) {
       return false;
     }
   }
@@ -264,9 +283,8 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
     // decompress
     size_t decompressed_size = 0;
     uint8_t* decompress_buf = nullptr;
-    if (lodepng_inflate(&decompress_buf, &decompressed_size, p_read, local_header->compressed_size,
-                        &lodepng_default_decompress_settings) ||
-        !decompress_buf || decompressed_size != local_header->uncompressed_size ||
+    if (!Inflate(p_read, local_header->compressed_size, /*zlib=*/false, &decompress_buf, &decompressed_size) ||
+        decompressed_size != local_header->uncompressed_size ||
         local_header->crc32 != lodepng_crc32(decompress_buf, local_header->uncompressed_size)) {
       cerr << "Decompression failed or CRC32 mismatch, skipping this file." << endl;
       free(decompress_buf);
