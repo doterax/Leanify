@@ -259,6 +259,11 @@ Usage: leanify [options] paths
                                   input unchanged. Only with exactly one
                                   input file.
   --keep-mtime                  Keep the modification time of changed files.
+  --ext-include <list>          Only process files with these extensions
+                                  (comma-separated, e.g. png,jpg). Files
+                                  inside archives are not filtered.
+  --ext-exclude <list>          Skip files with these extensions
+                                  (comma-separated, e.g. xml,jar).
   --keep-exif                   Do not remove Exif.
   --keep-icc                    Do not remove ICC profile.
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
@@ -291,6 +296,10 @@ leanify "icons/[a-f]*.ico"      # character classes, [!...] negates
 Matching is case-insensitive on Windows. On Linux and macOS, as in a shell, wildcards do not match names starting
 with a dot unless the pattern does. A file named by several arguments, or reachable through several hard links, is
 processed once.
+
+To leave some file types alone, filter by extension: `leanify --ext-exclude xml,jar dir` processes everything under
+`dir` except XML and JAR files, and `leanify --ext-include png,jpg dir` only PNG and JPEG files. Only the last
+extension counts (`gz` for `a.tar.gz`), case does not matter, and files inside archives are not filtered.
 
 
 ## Compiling

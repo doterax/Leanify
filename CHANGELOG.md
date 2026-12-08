@@ -50,6 +50,9 @@
 + New `--keep-mtime`: rewritten files keep their modification time.
   Fixes https://github.com/JayXon/Leanify/issues/35.
 
++ New `--ext-include` / `--ext-exclude`: process only, or skip, files with the given extensions.
+  Fixes https://github.com/JayXon/Leanify/issues/74.
+
 + Build: requires C++20 (gcc 11+, clang 12+, Visual Studio 2019 16.11+). Updated Taskflow to 4.1.0 and
   LodePNG to 20261207; zopfli/zopflipng are unchanged (already the latest fork sources).
 

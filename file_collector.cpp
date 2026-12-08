@@ -1,5 +1,6 @@
 #include "file_collector.h"
 
+#include <cctype>
 #include <algorithm>
 #include <compare>
 #include <cwctype>
@@ -299,5 +300,36 @@ void RemoveDuplicateFiles(std::vector<std::filesystem::path>* files) {
     std::error_code ec;
     fs::path key = fs::absolute(path, ec).lexically_normal();
     return !seen_paths.insert(ec ? path : key).second;
+  });
+}
+
+namespace {
+
+// Lowercase (ASCII) extension without the leading dot.
+std::string NormalizeExtension(std::string ext) {
+  if (!ext.empty() && ext[0] == '.')
+    ext.erase(0, 1);
+  for (auto& c : ext)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  return ext;
+}
+
+}  // namespace
+
+void FilterByExtension(std::vector<std::filesystem::path>* files, const std::vector<std::string>& include,
+                       const std::vector<std::string>& exclude) {
+  std::set<std::string> include_set, exclude_set;
+  for (const auto& ext : include)
+    include_set.insert(NormalizeExtension(ext));
+  for (const auto& ext : exclude)
+    exclude_set.insert(NormalizeExtension(ext));
+  if (include_set.empty() && exclude_set.empty())
+    return;
+
+  std::erase_if(*files, [&](const fs::path& path) {
+    const std::string ext = NormalizeExtension(PathToUtf8(path.extension()));
+    if (!include_set.empty() && !include_set.contains(ext))
+      return true;
+    return exclude_set.contains(ext);
   });
 }

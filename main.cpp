@@ -116,6 +116,9 @@ struct Request {
   bool keep_mtime = false;
   // UTF-8. When set, the single input file is left unchanged and the result is written here.
   std::string output_path;
+  // Extensions of the files to process / to skip (empty: no restriction).
+  std::vector<std::string> include_extensions;
+  std::vector<std::string> exclude_extensions;
   // Windows: pause before exiting when started outside a terminal (e.g. by dropping files on the exe).
   bool pause = false;
 };
@@ -151,6 +154,16 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                  "Write the result to this file and leave the input\n"
                  "  unchanged. Only with exactly one input file.");
   app.add_flag("--keep-mtime", request->keep_mtime, "Keep the modification time of changed files.");
+
+  app.add_option("--ext-include", request->include_extensions,
+                 "Only process files with these extensions\n"
+                 "  (comma-separated, e.g. png,jpg). Files inside\n"
+                 "  archives are not filtered.")
+      ->delimiter(',');
+  app.add_option("--ext-exclude", request->exclude_extensions,
+                 "Skip files with these extensions\n"
+                 "  (comma-separated, e.g. xml,jar).")
+      ->delimiter(',');
 
   app.add_option("-l,--library", request->library_path,
                  "Use library to store and reuse already compressed files.\n"
@@ -327,15 +340,16 @@ void ProcessFile(const std::filesystem::path& file_path, const WriteSettings& se
 }
 
 // Expands the command-line paths into the list of files to process, each file once.
-std::vector<std::filesystem::path> CollectWorkItems(const std::vector<std::string>& paths) {
+std::vector<std::filesystem::path> CollectWorkItems(const Request& request) {
   std::vector<std::filesystem::path> work_items;
-  for (const auto& path : paths) {
+  for (const auto& path : request.paths) {
     bool path_ok = true;
     auto files = CollectFiles(PathFromUtf8(path), &path_ok);
     if (!path_ok)
       error_count++;
     work_items.insert(work_items.end(), std::make_move_iterator(files.begin()), std::make_move_iterator(files.end()));
   }
+  FilterByExtension(&work_items, request.include_extensions, request.exclude_extensions);
   RemoveDuplicateFiles(&work_items);
   return work_items;
 }
@@ -397,7 +411,7 @@ int main(int argc, char** argv) {
 
   WriteSettings write_settings;
   write_settings.keep_mtime = request.keep_mtime;
-  auto files = CollectWorkItems(request.paths);
+  auto files = CollectWorkItems(request);
   if (!request.output_path.empty()) {
     if (files.size() != 1 || error_count > 0) {
       LogError("-o needs exactly one input file, got ", files.size(), ".");

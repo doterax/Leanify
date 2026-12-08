@@ -10,7 +10,7 @@
 #   2. Correctness: output matches the pre-computed expected results in tests/output
 #   3. JSON lossy mode: tests/output_lossy after --json-lossy 1e-6
 #   4. Fast mode sanity: -f never empties, grows or truncates a file
-#   5. Output options: -o and --keep-mtime
+#   5. Output options: -o, --keep-mtime, --ext-include, --ext-exclude
 #
 set -euo pipefail
 
@@ -321,6 +321,18 @@ touch -t 202001020304.05 "$OPT_TEMP/mtime.png" "$OPT_TEMP/mtime.ref"
 opt_check "--keep-mtime rewrites the file" files_equal "$EXPECTED_DIR/$SAMPLE" "$OPT_TEMP/mtime.png"
 opt_check "--keep-mtime keeps the modification time" \
     test ! "$OPT_TEMP/mtime.png" -nt "$OPT_TEMP/mtime.ref" -a ! "$OPT_TEMP/mtime.png" -ot "$OPT_TEMP/mtime.ref"
+
+# --ext-include / --ext-exclude select files by extension (case-insensitive, leading dot optional).
+JSON_SAMPLE=011828a47.json
+mkdir -p "$OPT_TEMP/ext_in" "$OPT_TEMP/ext_ex"
+cp "$INPUT_DIR/$SAMPLE" "$INPUT_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_in/"
+cp "$INPUT_DIR/$SAMPLE" "$INPUT_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_ex/"
+"$LEANIFY" -q --ext-include JSON "$(to_native "$OPT_TEMP/ext_in")" >/dev/null 2>&1 || true
+opt_check "--ext-include processes matching files" files_equal "$EXPECTED_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_in/$JSON_SAMPLE"
+opt_check "--ext-include skips other files" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/ext_in/$SAMPLE"
+"$LEANIFY" -q --ext-exclude .png,txt "$(to_native "$OPT_TEMP/ext_ex")" >/dev/null 2>&1 || true
+opt_check "--ext-exclude skips matching files" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/ext_ex/$SAMPLE"
+opt_check "--ext-exclude processes other files" files_equal "$EXPECTED_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_ex/$JSON_SAMPLE"
 
 if $OPT_OK; then
     echo "PASSED: Output options test"
