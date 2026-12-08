@@ -68,6 +68,9 @@ jobs:
       matrix:
         os:
           - macos-15-intel
+          # Xcode 26 on the Intel pool: the arm64 pool behind macos-latest often has no free runner (jobs are
+          # cancelled before they start), so this is what reliably checks the newest Xcode.
+          - macos-26-intel
           - macos-latest
         compiler:
           - { cc: gcc, cxx: g++ }
