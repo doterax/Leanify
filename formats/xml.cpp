@@ -303,7 +303,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
   // if the XML is fb2 file
   if (doc_.child("FictionBook")) {
     VerbosePrint("FB2 detected.");
-    if (depth_ < GetOptions().max_depth) {
+    if (CanRecurse()) {
       pugi::xml_node root = doc_.child("FictionBook");
 
       // iterate through all binary element

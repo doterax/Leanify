@@ -220,7 +220,7 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
 
     string filename(reinterpret_cast<char*>(local_header) + sizeof(LocalHeader), local_header->filename_len);
     // do not output filename if it is a directory
-    if ((local_header->compressed_size || local_header->compression_method) && depth_ < GetOptions().max_depth)
+    if ((local_header->compressed_size || local_header->compression_method) && CanRecurse())
       PrintFileName(filename, depth_ + 1);
 
     p_read += header_size;

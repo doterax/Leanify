@@ -143,7 +143,7 @@ size_t Tar::Leanify(size_t size_leanified /*= 0*/) {
     // align to 512
     size_t size_aligned = RoundUp(original_size, kBlockSize);
     if (original_size) {
-      if (IsRegularFile(type) && depth_ < GetOptions().max_depth) {
+      if (IsRegularFile(type) && CanRecurse()) {
         string filename = EntryName(p_write);
         PrintFileName(filename, depth_ + 1);
 

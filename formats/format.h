@@ -6,6 +6,8 @@
 #include <cstring>  // memmove
 #include <vector>
 
+#include "../options.h"
+
 class Format {
  public:
   explicit Format(std::vector<uint8_t>& data) : fp_(data.data()), size_(data.size()) {}
@@ -27,6 +29,9 @@ class Format {
   }
 
  protected:
+  // Whether embedded files may be leanified: they would be one level deeper than this one.
+  bool CanRecurse() const { return depth_ < GetOptions().max_depth; }
+
   // pointer to the file content
   uint8_t* fp_;
   // size of the file
