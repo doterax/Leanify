@@ -35,11 +35,19 @@ jobs:
     name: macOS ARM build
     runs-on: macos-latest
 
+    env:
+      # Oldest macOS the binary runs on. Without it Xcode targets the runner's own macOS (26 on macos-latest).
+      # 11.0: first macOS on Apple Silicon, and what Taskflow's std::atomic::wait needs (std::filesystem: 10.15).
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Build
         run: make -j$(sysctl -n hw.ncpu)
+
+      - name: Minimum macOS
+        run: otool -l leanify | grep -A4 LC_BUILD_VERSION
 
       - name: Test
         run: bash tests/run_tests.sh ./leanify
@@ -57,11 +65,19 @@ jobs:
     name: macOS Intel build
     runs-on: macos-15-intel
 
+    env:
+      # Oldest macOS the binary runs on. Without it Xcode targets the runner's own macOS (26 on macos-latest).
+      # 11.0: first macOS on Apple Silicon, and what Taskflow's std::atomic::wait needs (std::filesystem: 10.15).
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Build
         run: make -j$(sysctl -n hw.ncpu)
+
+      - name: Minimum macOS
+        run: otool -l leanify | grep -A4 LC_BUILD_VERSION
 
       - name: Test
         run: bash tests/run_tests.sh ./leanify
