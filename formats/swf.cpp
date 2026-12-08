@@ -73,6 +73,129 @@ bool LZMADecompress(const uint8_t* src, size_t src_len, uint8_t* dst, size_t dst
   return decompressed_size == dst_len;
 }
 
+// Leanifies the tags of an uncompressed SWF body (|in_len| bytes after the 8-byte file header) in place: embedded
+// images and zlib streams are recompressed, metadata is removed, and every tag is moved down over the bytes saved so
+// far. Returns the number of bytes saved; the body then ends at in_buffer + in_len - result.
+size_t LeanifyTags(uint8_t* in_buffer, uint32_t in_len, int depth) {
+  size_t tag_size_leanified = 0;
+  // parsing SWF tags
+  uint8_t* p = in_buffer + GetRECTSize(in_buffer);  // skip FrameSize which is a RECT
+  p += 4;                                           // skip FrameRate(2 Byte) + FrameCount(2 Byte) = 4 Byte
+  while (p + 2 <= in_buffer + in_len) {
+    uint16_t tag_type = ReadLE16(p) >> 6;
+    uint32_t tag_length = *p & 0x3F;
+    size_t tag_header_length = 2;
+    if (tag_length == 0x3F) {
+      if (p + 6 > in_buffer + in_len)
+        break;
+      tag_length = ReadLE32(p + 2);
+      tag_header_length += 4;
+    }
+
+    memmove(p - tag_size_leanified, p, tag_header_length);
+    p += tag_header_length;
+
+    if (tag_length > in_len || p - in_buffer + tag_length > in_len) {
+      VerbosePrint("SWF tag too long: ", tag_length);
+      break;
+    }
+
+    switch (tag_type) {
+      // DefineBitsLossless
+      case 20:
+      // DefineBitsLossless2
+      case 36: {
+        VerbosePrint("DefineBitsLossless tag found.");
+        if (3 > tag_length) {
+          VerbosePrint("SWF tag too short: ", tag_length);
+          break;
+        }
+        size_t header_size = 7 + (p[3] == 3);
+        if (header_size > tag_length) {
+          VerbosePrint("SWF tag too short: ", tag_length);
+          break;
+        }
+        memmove(p - tag_size_leanified, p, header_size);
+
+        // recompress Zlib bitmap data
+        size_t new_data_size = ZlibRecompress(p + header_size, tag_length - header_size, tag_size_leanified);
+
+        UpdateTagLength(p - tag_size_leanified, tag_header_length, header_size + new_data_size);
+        tag_size_leanified += tag_length - header_size - new_data_size;
+        break;
+      }
+      // DefineBitsJPEG2
+      case 21: {
+        VerbosePrint("DefineBitsJPEG2 tag found.");
+        if (2 > tag_length) {
+          VerbosePrint("SWF tag too short: ", tag_length);
+          break;
+        }
+        // copy id
+        WriteLE16(p - tag_size_leanified, ReadLE16(p));
+
+        // Leanify embedded image
+        size_t new_size = LeanifyFile(p + 2, tag_length - 2, tag_size_leanified, "", depth + 1);
+
+        UpdateTagLength(p - tag_size_leanified, tag_header_length, 2 + new_size);
+        tag_size_leanified += tag_length - 2 - new_size;
+        break;
+      }
+      // DefineBitsJPEG3
+      case 35:
+      // DefineBitsJPEG4
+      case 90: {
+        size_t header_size = tag_type == 90 ? 8 : 6;
+        VerbosePrint("DefineBitsJPEG", header_size / 2, " tag found.");
+        if (header_size > tag_length) {
+          VerbosePrint("SWF tag too short: ", tag_length);
+          break;
+        }
+        // copy id
+        WriteLE16(p - tag_size_leanified, ReadLE16(p));
+
+        uint32_t img_size = ReadLE32(p + 2);
+        if (img_size > tag_length || header_size + img_size > tag_length) {
+          VerbosePrint("SWF tag too short: ", tag_length);
+          break;
+        }
+
+        // Leanify embedded image
+        size_t new_img_size = LeanifyFile(p + header_size, img_size, tag_size_leanified, "", depth + 1);
+        WriteLE32(p + 2 - tag_size_leanified, static_cast<uint32_t>(new_img_size));
+
+        // recompress alpha data
+        size_t new_alpha_data_size = ZlibRecompress(p + header_size + img_size, tag_length - img_size - header_size,
+                                                    tag_size_leanified + img_size - new_img_size);
+
+        size_t new_tag_size = new_img_size + new_alpha_data_size + header_size;
+        UpdateTagLength(p - tag_size_leanified, tag_header_length, new_tag_size);
+        tag_size_leanified += tag_length - new_tag_size;
+        break;
+      }
+      // Metadata
+      case 77:
+        VerbosePrint("Metadata removed.");
+        tag_size_leanified += tag_length + tag_header_length;
+        break;
+      // FileAttributes
+      case 69:
+        *p &= ~(1 << 4);  // set HasMetadata bit to 0
+        // Fall through.
+      default:
+        memmove(p - tag_size_leanified, p, tag_length);
+    }
+    p += tag_length;
+  }
+
+  // If parsing stopped early (malformed tag, trailing bytes), the rest still has to move down with everything else.
+  uint8_t* const in_end = in_buffer + in_len;
+  if (p < in_end && tag_size_leanified)
+    memmove(p - tag_size_leanified, p, in_end - p);
+
+  return tag_size_leanified;
+}
+
 }  // namespace
 
 size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
@@ -134,122 +257,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     }
   }
 
-  // parsing SWF tags
-  uint8_t* p = in_buffer + GetRECTSize(in_buffer);  // skip FrameSize which is a RECT
-  p += 4;                                           // skip FrameRate(2 Byte) + FrameCount(2 Byte) = 4 Byte
-  size_t tag_size_leanified = 0;
-  while (p + 2 <= in_buffer + in_len) {
-    uint16_t tag_type = ReadLE16(p) >> 6;
-    uint32_t tag_length = *p & 0x3F;
-    size_t tag_header_length = 2;
-    if (tag_length == 0x3F) {
-      if (p + 6 > in_buffer + in_len)
-        break;
-      tag_length = ReadLE32(p + 2);
-      tag_header_length += 4;
-    }
-
-    memmove(p - tag_size_leanified, p, tag_header_length);
-    p += tag_header_length;
-
-    if (tag_length > in_len || p - in_buffer + tag_length > in_len) {
-      VerbosePrint("SWF tag too long: ", tag_length);
-      break;
-    }
-
-    switch (tag_type) {
-      // DefineBitsLossless
-      case 20:
-      // DefineBitsLossless2
-      case 36: {
-        VerbosePrint("DefineBitsLossless tag found.");
-        if (3 > tag_length) {
-          VerbosePrint("SWF tag too short: ", tag_length);
-          break;
-        }
-        size_t header_size = 7 + (p[3] == 3);
-        if (header_size > tag_length) {
-          VerbosePrint("SWF tag too short: ", tag_length);
-          break;
-        }
-        memmove(p - tag_size_leanified, p, header_size);
-
-        // recompress Zlib bitmap data
-        size_t new_data_size = ZlibRecompress(p + header_size, tag_length - header_size, tag_size_leanified);
-
-        UpdateTagLength(p - tag_size_leanified, tag_header_length, header_size + new_data_size);
-        tag_size_leanified += tag_length - header_size - new_data_size;
-        break;
-      }
-      // DefineBitsJPEG2
-      case 21: {
-        VerbosePrint("DefineBitsJPEG2 tag found.");
-        if (2 > tag_length) {
-          VerbosePrint("SWF tag too short: ", tag_length);
-          break;
-        }
-        // copy id
-        WriteLE16(p - tag_size_leanified, ReadLE16(p));
-
-        // Leanify embedded image
-        size_t new_size = LeanifyFile(p + 2, tag_length - 2, tag_size_leanified, "", depth_ + 1);
-
-        UpdateTagLength(p - tag_size_leanified, tag_header_length, 2 + new_size);
-        tag_size_leanified += tag_length - 2 - new_size;
-        break;
-      }
-      // DefineBitsJPEG3
-      case 35:
-      // DefineBitsJPEG4
-      case 90: {
-        size_t header_size = tag_type == 90 ? 8 : 6;
-        VerbosePrint("DefineBitsJPEG", header_size / 2, " tag found.");
-        if (header_size > tag_length) {
-          VerbosePrint("SWF tag too short: ", tag_length);
-          break;
-        }
-        // copy id
-        WriteLE16(p - tag_size_leanified, ReadLE16(p));
-
-        uint32_t img_size = ReadLE32(p + 2);
-        if (img_size > tag_length || header_size + img_size > tag_length) {
-          VerbosePrint("SWF tag too short: ", tag_length);
-          break;
-        }
-
-        // Leanify embedded image
-        size_t new_img_size = LeanifyFile(p + header_size, img_size, tag_size_leanified, "", depth_ + 1);
-        WriteLE32(p + 2 - tag_size_leanified, static_cast<uint32_t>(new_img_size));
-
-        // recompress alpha data
-        size_t new_alpha_data_size = ZlibRecompress(p + header_size + img_size, tag_length - img_size - header_size,
-                                                    tag_size_leanified + img_size - new_img_size);
-
-        size_t new_tag_size = new_img_size + new_alpha_data_size + header_size;
-        UpdateTagLength(p - tag_size_leanified, tag_header_length, new_tag_size);
-        tag_size_leanified += tag_length - new_tag_size;
-        break;
-      }
-      // Metadata
-      case 77:
-        VerbosePrint("Metadata removed.");
-        tag_size_leanified += tag_length + tag_header_length;
-        break;
-      // FileAttributes
-      case 69:
-        *p &= ~(1 << 4);  // set HasMetadata bit to 0
-        // Fall through.
-      default:
-        memmove(p - tag_size_leanified, p, tag_length);
-    }
-    p += tag_length;
-  }
-
-  // If parsing stopped early (malformed tag, trailing bytes), the rest still has to move down with everything else.
-  uint8_t* const in_end = in_buffer + in_len;
-  if (p < in_end && tag_size_leanified)
-    memmove(p - tag_size_leanified, p, in_end - p);
-
+  size_t tag_size_leanified = LeanifyTags(in_buffer, in_len, depth_);
   VerbosePrint("Uncompressed SWF tags leanified: ", tag_size_leanified);
   in_len -= tag_size_leanified;
 
