@@ -117,6 +117,9 @@
     <ClCompile Include="formats\gz.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="formats\icns.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
     <ClCompile Include="formats\ico.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
@@ -300,6 +303,9 @@
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\gz.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\icns.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\ico.h">

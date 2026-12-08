@@ -17,6 +17,7 @@
 #include "formats/format.h"
 #include "formats/gft.h"
 #include "formats/gz.h"
+#include "formats/icns.h"
 #include "formats/ico.h"
 #include "formats/jpeg.h"
 #include "formats/json.h"
@@ -150,6 +151,7 @@ const MagicRule kMagicRules[] = {
   MAGIC_RULE("PE", Pe::header_magic, Pe),
   MAGIC_RULE("GZ", Gz::header_magic, Gz),
   MAGIC_RULE("ICO", Ico::header_magic, Ico),
+  MAGIC_RULE("ICNS", Icns::header_magic, Icns),
   MAGIC_RULE("DWF", Dwf::header_magic, Dwf),
   MAGIC_RULE("GFT", Gft::header_magic, Gft),
   MAGIC_RULE("RDB", Rdb::header_magic, Rdb),

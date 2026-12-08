@@ -311,6 +311,7 @@
     <ClCompile Include="formats\dwf.cpp" />
     <ClCompile Include="formats\gft.cpp" />
     <ClCompile Include="formats\gz.cpp" />
+    <ClCompile Include="formats\icns.cpp" />
     <ClCompile Include="formats\ico.cpp" />
     <ClCompile Include="formats\jpeg.cpp" />
     <ClCompile Include="formats\lua.cpp" />
@@ -390,6 +391,7 @@
     <ClInclude Include="formats\gft.h" />
     <ClInclude Include="formats\gz.h" />
     <ClInclude Include="formats\in_place_rewriter.h" />
+    <ClInclude Include="formats\icns.h" />
     <ClInclude Include="formats\ico.h" />
     <ClInclude Include="formats\jpeg.h" />
     <ClInclude Include="formats\lua.h" />

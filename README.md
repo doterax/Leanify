@@ -98,6 +98,12 @@ With `--json-lossy <tolerance>`, additionally shorten near-integer and repeating
 floats within the given relative tolerance (`4.9999999999999` → `5`, `3.2333333333` → `3.233333` at `1e-6`).
 
 
+#### Apple Icon Image (.icns)
+
+Leanify PNG images inside (and nested `.icns` data); JPEG 2000 and legacy bitmap entries are copied unchanged. The
+`TOC ` element is updated to the new sizes.
+
+
 #### Icon file (.ico)
 
 Convert 256x256 BMP to [PNG].
