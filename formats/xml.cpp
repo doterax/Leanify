@@ -3,6 +3,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -15,11 +16,59 @@ using std::map;
 using std::string;
 using std::vector;
 
+namespace {
+
+bool IsNameStartChar(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == ':' || static_cast<uint8_t>(c) >= 0x80;
+}
+
+bool IsNameChar(char c) {
+  return IsNameStartChar(c) || (c >= '0' && c <= '9') || c == '-' || c == '.';
+}
+
+// pugixml expands the predefined entities and character references; any "&name;" left in a parsed value is an
+// entity it could not resolve (or a literal that was written as "&amp;name;", which is harmless to skip too).
+bool ContainsEntityReference(const char* s) {
+  for (const char* amp = strchr(s, '&'); amp; amp = strchr(amp + 1, '&')) {
+    const char* p = amp + 1;
+    if (!IsNameStartChar(*p))
+      continue;
+    while (IsNameChar(*p))
+      p++;
+    if (*p == ';')
+      return true;
+  }
+  return false;
+}
+
+bool HasUnresolvedEntities(pugi::xml_node node) {
+  if (ContainsEntityReference(node.value()))
+    return true;
+  for (pugi::xml_attribute attr : node.attributes()) {
+    if (ContainsEntityReference(attr.value()))
+      return true;
+  }
+  for (pugi::xml_node child : node.children()) {
+    if (HasUnresolvedEntities(child))
+      return true;
+  }
+  return false;
+}
+
+}  // namespace
+
 Xml::Xml(void* p, size_t s, int depth) : Format(p, s, depth) {
-  pugi::xml_parse_result result = doc_.load_buffer(
-      fp_, size_, pugi::parse_default | pugi::parse_declaration | pugi::parse_doctype | pugi::parse_ws_pcdata_single);
+  // parse_pi keeps processing instructions such as <?xml-stylesheet?> and <?mso-application?>; parse_ws_pcdata keeps
+  // whitespace-only text so that RemoveInsignificantWhitespace() can decide what is safe to drop. Comments are not
+  // parsed and therefore removed.
+  pugi::xml_parse_result result =
+      doc_.load_buffer(fp_, size_,
+                       pugi::parse_default | pugi::parse_declaration | pugi::parse_doctype | pugi::parse_pi |
+                           pugi::parse_ws_pcdata);
   is_valid_ = result;
   encoding_ = result.encoding;
+  if (is_valid_)
+    has_unresolved_entities_ = HasUnresolvedEntities(doc_);
 }
 
 namespace {
@@ -124,25 +173,57 @@ void TraverseElements(pugi::xml_node node, std::function<void(pugi::xml_node)> c
   callback(node);
 }
 
-// Remove single PCData only contains whitespace if xml:space="preserve" is not set.
-void RemovePCDataSingle(pugi::xml_node node) {
-  if (strcmp(node.attribute("xml:space").value(), "preserve") == 0)
-    return;
+bool IsWhitespaceOnly(const char* s) {
+  for (; *s; s++) {
+    if (*s != ' ' && *s != '\t' && *s != '\n' && *s != '\r')
+      return false;
+  }
+  return true;
+}
 
-  // Workaround for some PowerPoint that don't have xml:space="preserve"
-  if (strcmp(node.name(), "p:sld") == 0 &&
-      strcmp(node.attribute("xmlns:p").value(), "http://schemas.openxmlformats.org/presentationml/2006/main") == 0)
-    return;
+bool IsTextNode(pugi::xml_node node) {
+  return node.type() == pugi::node_pcdata || node.type() == pugi::node_cdata;
+}
 
-  pugi::xml_node pcdata = node.first_child();
-  if (pcdata.first_child() == nullptr && pcdata.type() == pugi::node_pcdata && pcdata.next_sibling() == nullptr) {
-    if (ShrinkSpace(pcdata.value()).empty())
-      node.remove_child(pcdata);
-    return;
+// Remove whitespace-only text nodes where they cannot matter: outside xml:space="preserve" and only in elements that
+// contain no other text. In mixed content (<text>a <tspan>b</tspan> <tspan>c</tspan></text>, XHTML paragraphs) the
+// whitespace between elements is rendered and must stay.
+void RemoveInsignificantWhitespace(pugi::xml_node node, bool preserve) {
+  if (node.type() == pugi::node_element) {
+    const char* space = node.attribute("xml:space").value();
+    if (strcmp(space, "preserve") == 0)
+      preserve = true;
+    else if (strcmp(space, "default") == 0)
+      preserve = false;
+
+    // Workaround for some PowerPoint that don't have xml:space="preserve"
+    if (strcmp(node.name(), "p:sld") == 0 &&
+        strcmp(node.attribute("xmlns:p").value(), "http://schemas.openxmlformats.org/presentationml/2006/main") == 0)
+      preserve = true;
+
+    // SVG text content elements hold mixed content even when a given instance has no other text.
+    const char* name = node.name();
+    if (strcmp(name, "text") == 0 || strcmp(name, "tspan") == 0 || strcmp(name, "textPath") == 0)
+      preserve = true;
   }
 
-  for (pugi::xml_node child : node.children())
-    RemovePCDataSingle(child);
+  bool mixed = false;
+  for (pugi::xml_node child : node.children()) {
+    if (IsTextNode(child) && !IsWhitespaceOnly(child.value())) {
+      mixed = true;
+      break;
+    }
+  }
+
+  for (pugi::xml_node child = node.first_child(), next; child; child = next) {
+    next = child.next_sibling();
+    if (child.type() == pugi::node_pcdata) {
+      if (!preserve && !mixed && IsWhitespaceOnly(child.value()))
+        node.remove_child(child);
+    } else if (child.type() == pugi::node_element) {
+      RemoveInsignificantWhitespace(child, preserve);
+    }
+  }
 }
 
 // Check the parent and ancestor of the given node if the attribute is an override
@@ -173,6 +254,32 @@ bool IsDefaultAttribute(const map<string, string>* single_default_attrs, const s
   return it != kCommonDefaultAttributes.end() && it->second == value;
 }
 
+// Ids referenced by <use>, <tref>, ... ("#id" in href / xlink:href) anywhere in the document.
+void CollectReferencedIds(pugi::xml_node node, std::set<string>* ids) {
+  for (pugi::xml_attribute attr : node.attributes()) {
+    if ((strcmp(attr.name(), "href") == 0 || strcmp(attr.name(), "xlink:href") == 0) && attr.value()[0] == '#')
+      ids->insert(attr.value() + 1);
+  }
+  for (pugi::xml_node child : node.children())
+    CollectReferencedIds(child, ids);
+}
+
+// Content that is rendered somewhere else than where it sits in the tree: inside <defs>, <symbol>, paint servers,
+// markers, masks and clip paths, or any element instantiated through <use>. It inherits properties from the place it
+// is used, not from its DOM ancestors, so IsOverride() cannot tell whether an explicit default is redundant there.
+bool IsReusedContent(pugi::xml_node node, const std::set<string>& referenced_ids) {
+  for (pugi::xml_node n = node; n && n.type() == pugi::node_element; n = n.parent()) {
+    const char* name = n.name();
+    if (strcmp(name, "defs") == 0 || strcmp(name, "symbol") == 0 || strcmp(name, "pattern") == 0 ||
+        strcmp(name, "marker") == 0 || strcmp(name, "mask") == 0 || strcmp(name, "clipPath") == 0)
+      return true;
+    const char* id = n.attribute("id").value();
+    if (id[0] && referenced_ids.count(id))
+      return true;
+  }
+  return false;
+}
+
 struct xml_vector_writer : pugi::xml_writer {
   vector<uint8_t> buf;
 
@@ -184,7 +291,12 @@ struct xml_vector_writer : pugi::xml_writer {
 }  // namespace
 
 size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
-  RemovePCDataSingle(doc_);
+  if (has_unresolved_entities_) {
+    VerbosePrint("XML uses entities declared in a DTD, skip.");
+    return Format::Leanify(size_leanified);
+  }
+
+  RemoveInsignificantWhitespace(doc_, false);
 
   // if the XML is fb2 file
   if (doc_.child("FictionBook")) {
@@ -227,11 +339,17 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
     for (pugi::xml_node child = doc_.first_child(), next; child; child = next) {
       next = child.next_sibling();
 
-      if (child.type() == pugi::node_declaration || child.type() == pugi::node_doctype)
+      // A doctype with an internal subset ("[...]") may declare default attribute values; keep it.
+      if (child.type() == pugi::node_declaration ||
+          (child.type() == pugi::node_doctype && strchr(child.value(), '[') == nullptr))
         doc_.remove_child(child);
     }
 
-    TraverseElements(doc_.child("svg"), [](pugi::xml_node node) {
+    std::set<string> referenced_ids;
+    CollectReferencedIds(doc_, &referenced_ids);
+
+    TraverseElements(doc_.child("svg"), [&referenced_ids](pugi::xml_node node) {
+      const bool reused_content = IsReusedContent(node, referenced_ids);
       auto single_default_attrs_iter = kSingleDefaultAttributes.find(node.name());
       const map<string, string>* single_default_attrs = nullptr;
       if (single_default_attrs_iter != kSingleDefaultAttributes.end())
@@ -253,7 +371,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
           value.resize(value.size() - 5);
 
         // Remove default attribute
-        if (IsDefaultAttribute(single_default_attrs, attr.name(), value)) {
+        if (!reused_content && IsDefaultAttribute(single_default_attrs, attr.name(), value)) {
           // Only remove it if it's not an override of a parent non-default attribute
           if (!IsOverride(node, attr.name(), value)) {
             node.remove_attribute(attr);
