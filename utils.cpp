@@ -7,8 +7,6 @@
 #include <cstdio>
 #endif
 
-using std::cout;
-using std::endl;
 using std::string;
 
 // convert UNICODE string aka UTF16 string
@@ -36,20 +34,6 @@ void UTF16toMBS(const wchar_t* u, size_t srclen, char* mbs, size_t dstlen) {
   }
   *out = 0;
 #endif  // _WIN32
-}
-
-std::mutex& OutputMutex() {
-  static std::mutex mutex;
-  return mutex;
-}
-
-void PrintFileName(const string& name, int depth) {
-  std::string line;
-  for (int i = 1; i < depth; i++)
-    line += "-> ";
-  line += name;
-  std::lock_guard<std::mutex> lock(OutputMutex());
-  cout << line << endl;
 }
 
 // Shrink consecutive space, newline and tab in the given string to one space

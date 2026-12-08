@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 #include <vector>
 
 #include <LZMA/Alloc.h>
@@ -11,13 +10,12 @@
 #include <LZMA/LzmaEnc.h>
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::endl;
 using std::vector;
 
 const uint8_t Swf::header_magic[] = { 'F', 'W', 'S' };
@@ -83,14 +81,14 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     return Format::Leanify(size_leanified);
 
   if (size_ < 8) {
-    cerr << "SWF file too small!" << endl;
+    LogError("SWF file too small!");
     return Format::Leanify(size_leanified);
   }
 
   uint8_t* in_buffer = fp_ + 8;
   uint32_t in_len = ReadLE32(fp_ + 4);
   if (in_len < 9) {
-    cerr << "invalid file size in header: " << in_len << endl;
+    LogError("invalid file size in header: ", in_len);
     return Format::Leanify(size_leanified);
   }
   in_len -= 8;
@@ -102,7 +100,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     // deflate
     VerbosePrint("SWF is compressed with deflate.");
     if (!Inflate(in_buffer, size_ - 8, /*zlib=*/true, &inflated) || inflated.size != in_len) {
-      cerr << "SWF file corrupted!" << endl;
+      LogError("SWF file corrupted!");
       return Format::Leanify(size_leanified);
     }
     in_buffer = inflated.get();
@@ -110,28 +108,28 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     // LZMA
     VerbosePrint("SWF is compressed with LZMA.");
     if (size_ < 4 + 12 + LZMA_PROPS_SIZE) {
-      cerr << "SWF file too small!" << endl;
+      LogError("SWF file too small!");
       return Format::Leanify(size_leanified);
     }
     // | 4 bytes         | 4 bytes   | 4 bytes       | 5 bytes    | n bytes   | 6 bytes         |
     // | 'ZWS' + version | scriptLen | compressedLen | LZMA props | LZMA data | LZMA end marker |
     // The decompressed size comes from the header; charge it before allocating.
     if (!ReserveDecompressBudget(in_len)) {
-      cerr << "Decompressed data exceeds the size limit, skipping." << endl;
+      LogError("Decompressed data exceeds the size limit, skipping.");
       return Format::Leanify(size_leanified);
     }
     lzma_decoded.resize(in_len);
     // check compressed length
     if (ReadLE32(in_buffer) != size_ - 12 - LZMA_PROPS_SIZE ||
         !LZMADecompress(in_buffer + 4, size_ - 12, lzma_decoded.data(), in_len)) {
-      cerr << "SWF file corrupted!" << endl;
+      LogError("SWF file corrupted!");
       return Format::Leanify(size_leanified);
     }
     in_buffer = lzma_decoded.data();
   } else {
     VerbosePrint("SWF is not compressed.");
     if (in_len + 8 > size_) {
-      cerr << "SWF file too small!" << endl;
+      LogError("SWF file too small!");
       return Format::Leanify(size_leanified);
     }
   }
@@ -289,7 +287,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     // compress with LZMA
     vector<uint8_t> lzma_data;
     if (!LZMACompress(in_buffer, in_len, &lzma_data)) {
-      cerr << "LZMA compression failed." << endl;
+      LogError("LZMA compression failed.");
       lzma_data.clear();
     }
     if (!lzma_data.empty() && lzma_data.size() + 12 < size_) {

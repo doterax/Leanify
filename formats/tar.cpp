@@ -4,15 +4,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <iostream>
 #include <string>
 
+#include "../log.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::endl;
 using std::string;
 
 namespace {
@@ -134,7 +132,7 @@ size_t Tar::Leanify(size_t size_leanified /*= 0*/) {
     p_read += kBlockSize;
 
     if (!HeaderChecksumMatches(p_write)) {
-      cerr << "Checksum does not match!" << endl;
+      LogError("Checksum does not match!");
       p_write += kBlockSize;
       continue;
     }

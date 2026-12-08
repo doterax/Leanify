@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 #include <memory>
 
 #include <zopfli/deflate.h>
 #include <zopfli/zlib_container.h>
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "log.h"
 #include "formats/data_uri.h"
 #include "formats/dwf.h"
 #include "formats/format.h"
@@ -31,8 +31,6 @@
 #include "utils.h"
 #include "options.h"
 
-using std::cerr;
-using std::endl;
 using std::string;
 
 namespace {
@@ -76,7 +74,7 @@ bool Inflate(const uint8_t* src, size_t src_len, bool zlib, MallocBuffer* out) {
   MallocBuffer result{ std::unique_ptr<uint8_t[], FreeDeleter>(data), size };
   if (error || !data || !ReserveDecompressBudget(size)) {
     if (error == 109)  // lodepng: max_output_size exceeded
-      cerr << "Decompressed data exceeds the size limit, skipping." << endl;
+      LogError("Decompressed data exceeds the size limit, skipping.");
     return false;
   }
   *out = std::move(result);
@@ -233,7 +231,7 @@ size_t ZlibRecompress(uint8_t* src, size_t src_len, size_t size_leanified /*= 0*
   if (!GetOptions().fast) {
     MallocBuffer uncompressed;
     if (!Inflate(src, src_len, /*zlib=*/true, &uncompressed)) {
-      cerr << "Decompress Zlib data failed." << endl;
+      LogError("Decompress Zlib data failed.");
     } else {
       MallocBuffer compressed = ZopfliZlib(uncompressed.get(), uncompressed.size);
       if (compressed.size < src_len) {

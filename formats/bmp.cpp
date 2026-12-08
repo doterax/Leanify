@@ -1,7 +1,7 @@
 #include "bmp.h"
 
-#include <iostream>
 
+#include "../log.h"
 #include "../bytes.h"
 
 const uint8_t Bmp::header_magic[] = { 0x42, 0x4D };
@@ -12,7 +12,7 @@ size_t Bmp::Leanify(size_t size_leanified /*= 0*/) {
   // So I'm not going to implement it for now.
   uint32_t bmp_size = ReadLE32(fp_ + 2);
   if (bmp_size > size_) {
-    std::cerr << "BMP corrupted." << std::endl;
+    LogError("BMP corrupted.");
     return Format::Leanify(size_leanified);
   }
   size_ = bmp_size;

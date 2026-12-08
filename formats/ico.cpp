@@ -1,18 +1,16 @@
 #include "ico.h"
 
 #include <algorithm>
-#include <iostream>
 #include <vector>
 
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../utils.h"
 #include "bmp.h"
 #include "png.h"
 
-using std::cerr;
-using std::endl;
 using std::vector;
 
 const uint8_t Ico::header_magic[] = { 0x00, 0x00, 0x01, 0x00 };
@@ -54,14 +52,14 @@ size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
   // have not been read yet.
   const uint64_t directory_end = 6 + num_of_img * sizeof(IconDirEntry);
   if (entries.front().dwImageOffset < directory_end) {
-    cerr << "Error: Icon image overlaps the icon directory!" << endl;
+    LogError("Error: Icon image overlaps the icon directory!");
     return Format::Leanify(size_leanified);
   }
 
   // check overlaps (in 64 bits: offset + size may not fit in 32)
   for (size_t i = 1; i < entries.size(); i++) {
     if (static_cast<uint64_t>(entries[i - 1].dwImageOffset) + entries[i - 1].dwBytesInRes > entries[i].dwImageOffset) {
-      cerr << "Error: Found overlapping icon entries!" << endl;
+      LogError("Error: Found overlapping icon entries!");
       return Format::Leanify(size_leanified);
     }
   }

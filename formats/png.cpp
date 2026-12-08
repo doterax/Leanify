@@ -2,19 +2,16 @@
 
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 
 #include <zopflipng/lodepng/lodepng.h>
 #include <zopflipng/zopflipng_lib.h>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::cout;
-using std::endl;
 using std::vector;
 
 
@@ -47,7 +44,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     // detect truncated file (including a file that ends without IEND)
     if (chunk_length > remaining) {
       memmove(p_write, p_read, fp_ + size_ - p_read);
-      cerr << "PNG file corrupted!" << endl;
+      LogError("PNG file corrupted!");
       fp_ -= size_leanified;
       size_ -= p_read - p_write - size_leanified;
       return size_;
@@ -85,13 +82,8 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
       }
     }();
     if (should_remove) {
-      if (GetOptions().verbose) {
-        // chunk name
-        for (int i = 4; i < 8; i++)
-          cout << static_cast<char>(p_read[i]);
-
-        cout << " chunk removed, " << chunk_length << " bytes." << endl;
-      }
+      // chunk name
+      VerbosePrint(std::string(reinterpret_cast<const char*>(p_read + 4), 4), " chunk removed, ", chunk_length, " bytes.");
       // remove this chunk
       p_read += chunk_length;
       continue;
@@ -136,7 +128,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
         return size_;
       }
     } else {
-      cerr << "ZopfliPNG failed!" << endl;
+      LogError("ZopfliPNG failed!");
     }
   }
 

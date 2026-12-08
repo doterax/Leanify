@@ -5,10 +5,9 @@
 #include <string>
 
 #include "base64.h"
+#include "../log.h"
 #include "../options.h"
 
-using std::cout;
-using std::endl;
 using std::string;
 
 size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
@@ -54,11 +53,11 @@ size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     if (GetOptions().verbose) {
-      cout << string(reinterpret_cast<char*>(data_magic), std::min(start + 8, end) - data_magic) << "... found";
-      if (!single_mode_) {
-        cout << " at offset 0x" << std::hex << data_magic - fp_ << std::dec;
-      }
-      cout << endl;
+      const string found = string(reinterpret_cast<char*>(data_magic), std::min(start + 8, end) - data_magic);
+      if (single_mode_)
+        VerbosePrint(found, "... found");
+      else
+        VerbosePrint(found, "... found at offset 0x", std::hex, data_magic - fp_);
     }
     size_t new_size = Base64(p_read, end - p_read, depth_).Leanify(p_read - p_write);
     p_write += new_size;

@@ -20,6 +20,8 @@
 #include <unistd.h>
 #endif
 
+#include "log.h"
+
 using std::cerr;
 using std::endl;
 
@@ -27,7 +29,7 @@ std::optional<std::vector<uint8_t>> ReadFile(const std::filesystem::path& filepa
   std::error_code ec;
   auto file_size = std::filesystem::file_size(filepath, ec);
   if (ec) {
-    cerr << "Error getting file size: " << PathToUtf8(filepath) << ": " << ec.message() << endl;
+    LogError("Error getting file size: ", PathToUtf8(filepath), ": ", ec.message());
     return std::nullopt;
   }
   if (file_size == 0)
@@ -35,14 +37,14 @@ std::optional<std::vector<uint8_t>> ReadFile(const std::filesystem::path& filepa
 
   std::ifstream fin(filepath, std::ios::binary);
   if (!fin) {
-    cerr << "Error opening file: " << PathToUtf8(filepath) << endl;
+    LogError("Error opening file: ", PathToUtf8(filepath));
     return std::nullopt;
   }
 
   std::vector<uint8_t> data(static_cast<size_t>(file_size));
   fin.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
   if (!fin) {
-    cerr << "Error reading file: " << PathToUtf8(filepath) << endl;
+    LogError("Error reading file: ", PathToUtf8(filepath));
     return std::nullopt;
   }
   return data;
@@ -83,14 +85,14 @@ bool WriteInPlace(const std::filesystem::path& target, const uint8_t* data, size
   {
     std::fstream f(target, std::ios::in | std::ios::out | std::ios::binary);
     if (!f || !WriteStream(f, data, size)) {
-      cerr << "Error writing file: " << PathToUtf8(target) << endl;
+      LogError("Error writing file: ", PathToUtf8(target));
       return false;
     }
   }
   std::error_code ec;
   std::filesystem::resize_file(target, size, ec);
   if (ec) {
-    cerr << "Error truncating file: " << PathToUtf8(target) << ": " << ec.message() << endl;
+    LogError("Error truncating file: ", PathToUtf8(target), ": ", ec.message());
     return false;
   }
   return true;
@@ -123,7 +125,7 @@ bool ReplaceWith(const std::filesystem::path& target, const std::filesystem::pat
   std::error_code ec;
   std::filesystem::rename(tmp, target, ec);
   if (ec) {
-    cerr << "Error renaming file: " << ec.message() << endl;
+    LogError("Error renaming file: ", ec.message());
     return false;
   }
   return true;
@@ -138,7 +140,7 @@ bool WriteFile(const std::filesystem::path& filepath, const uint8_t* data, size_
   if (std::filesystem::is_symlink(filepath, ec)) {
     target = std::filesystem::canonical(filepath, ec);
     if (ec) {
-      cerr << "Error resolving symlink: " << PathToUtf8(filepath) << ": " << ec.message() << endl;
+      LogError("Error resolving symlink: ", PathToUtf8(filepath), ": ", ec.message());
       return false;
     }
   }
@@ -152,11 +154,11 @@ bool WriteFile(const std::filesystem::path& filepath, const uint8_t* data, size_
   {
     std::ofstream fout(tmp, std::ios::binary);
     if (!fout) {
-      cerr << "Error creating temp file: " << PathToUtf8(tmp) << endl;
+      LogError("Error creating temp file: ", PathToUtf8(tmp));
       return false;
     }
     if (!WriteStream(fout, data, size)) {
-      cerr << "Error writing temp file: " << PathToUtf8(tmp) << endl;
+      LogError("Error writing temp file: ", PathToUtf8(tmp));
       fout.close();
       std::filesystem::remove(tmp, ec);
       return false;
@@ -319,7 +321,7 @@ void WalkDirectory(const fs::path& dir, std::vector<fs::path>* files, bool* ok) 
       WalkDirectory(entry.path(), files, ok);
   }
   if (ec) {
-    cerr << "Error traversing directory: " << PathToUtf8(dir) << ": " << ec.message() << endl;
+    LogError("Error traversing directory: ", PathToUtf8(dir), ": ", ec.message());
     *ok = false;
   }
 }
@@ -398,7 +400,7 @@ std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& pat
 
   if (fs::exists(path, ec)) {
     if (!AddPath(path, &files, ok)) {
-      cerr << "Not a regular file or directory: " << PathToUtf8(path) << endl;
+      LogError("Not a regular file or directory: ", PathToUtf8(path));
       *ok = false;
     }
     return files;
@@ -409,7 +411,7 @@ std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& pat
   if (HasWildcard(path.native())) {
     auto matches = ExpandPattern(path);
     if (matches.empty()) {
-      cerr << "No files match: " << PathToUtf8(path) << endl;
+      LogError("No files match: ", PathToUtf8(path));
       *ok = false;
     }
     for (const auto& match : matches)
@@ -417,7 +419,7 @@ std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& pat
     return files;
   }
 
-  cerr << "Path not found: " << PathToUtf8(path) << endl;
+  LogError("Path not found: ", PathToUtf8(path));
   *ok = false;
   return files;
 }

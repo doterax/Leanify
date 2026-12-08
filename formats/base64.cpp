@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 #include <string>
 #include <vector>
 
+#include "../log.h"
 #include "../leanify.h"
 #include "../utils.h"
 
@@ -180,7 +180,7 @@ size_t Base64::Leanify(size_t size_leanified /*= 0*/) {
   std::vector<uint8_t> binary_data(binary_len);
 
   if (Base64Decode(fp_, size_, binary_data.data(), &binary_len)) {
-    std::cerr << "Base64 decode error." << std::endl;
+    LogError("Base64 decode error.");
     return Format::Leanify(size_leanified);
   }
 

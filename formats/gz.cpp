@@ -2,17 +2,15 @@
 
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::endl;
 using std::string;
 
 // ID1 ID2 CM
@@ -31,7 +29,7 @@ size_t Gz::Leanify(size_t size_leanified /*= 0*/) {
   // http://www.gzip.org/zlib/rfc-gzip.html
 
   if (size_ <= kFixedHeaderSize + kTrailerSize) {
-    cerr << "Not a valid GZ file." << endl;
+    LogError("Not a valid GZ file.");
     return Format::Leanify(size_leanified);
   }
 
@@ -72,7 +70,7 @@ size_t Gz::Leanify(size_t size_leanified /*= 0*/) {
   }
   // There must be some deflate data before the trailer.
   if (!valid || p >= data_end) {
-    cerr << "Not a valid GZ file." << endl;
+    LogError("Not a valid GZ file.");
     return Format::Leanify(size_leanified);
   }
 
@@ -103,7 +101,7 @@ size_t Gz::Leanify(size_t size_leanified /*= 0*/) {
   MallocBuffer buffer;
   if (!Inflate(p_read, original_size, /*zlib=*/false, &buffer) || buffer.size != uncompressed_size ||
       crc != lodepng_crc32(buffer.get(), uncompressed_size)) {
-    cerr << "GZ corrupted!" << endl;
+    LogError("GZ corrupted!");
     memmove(p_write, p_read, original_size + kTrailerSize);
     fp_ -= size_leanified;
     size_ = p_write + original_size + kTrailerSize - fp_;

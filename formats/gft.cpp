@@ -1,8 +1,8 @@
 #include "gft.h"
 
 #include <cstdint>
-#include <iostream>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../leanify.h"
 
@@ -12,7 +12,7 @@ size_t Gft::Leanify(size_t size_leanified /*= 0*/) {
   // header
   uint32_t header_size;
   if (size_ < 0x14 || size_ <= (header_size = ReadLE32(fp_ + 0x10))) {
-    std::cerr << "Not a valid GFT file." << std::endl;
+    LogError("Not a valid GFT file.");
     return Format::Leanify(size_leanified);
   }
 

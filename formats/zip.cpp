@@ -8,12 +8,11 @@
 
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../log.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::endl;
 using std::string;
 using std::vector;
 
@@ -149,7 +148,7 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
   // The offset of the first local header, we should keep everything before this offset.
   size_t zip_offset = first_local_header - fp_;
   if (zip_offset == size_) {
-    cerr << "ZIP header magic not found!" << endl;
+    LogError("ZIP header magic not found!");
     return Format::Leanify(size_leanified);
   }
   // The offset that all the offsets in the zip file based on (relative to).
@@ -164,12 +163,12 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
   uint8_t* p_eocd = nullptr;
   while (true) {
     if (p_eocd != nullptr) {
-      cerr << "Warning: Found EOCD at 0x" << std::hex << p_eocd - fp_ << std::dec << ", but it's invalid." << endl;
+      LogError("Warning: Found EOCD at 0x", std::hex, p_eocd - fp_, std::dec, ", but it's invalid.");
       p_end = p_eocd;
     }
     p_eocd = std::find_end(p_searchstart, p_end, eocd.magic, std::end(eocd.magic));
     if (p_eocd == p_end) {
-      cerr << "EOCD not found!" << endl;
+      LogError("EOCD not found!");
       return Format::Leanify(size_leanified);
     }
 
@@ -228,7 +227,7 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
     p_write += header_size;
 
     if (p_read + local_header->compressed_size > p_end) {
-      cerr << "Compressed size too large: " << local_header->compressed_size << endl;
+      LogError("Compressed size too large: ", local_header->compressed_size);
       break;
     }
 
@@ -282,7 +281,7 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
     if (!Inflate(p_read, local_header->compressed_size, /*zlib=*/false, &decompressed) ||
         decompressed.size != local_header->uncompressed_size ||
         local_header->crc32 != lodepng_crc32(decompressed.get(), local_header->uncompressed_size)) {
-      cerr << "Decompression failed or CRC32 mismatch, skipping this file." << endl;
+      LogError("Decompression failed or CRC32 mismatch, skipping this file.");
       memmove(p_write, p_read, local_header->compressed_size);
       p_write += local_header->compressed_size;
       continue;

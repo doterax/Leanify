@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <csetjmp>  // for mozjpeg error handling
-#include <iostream>
 
 #include <mozjpeg/jpeglib.h>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../utils.h"
 #include "../options.h"
@@ -146,9 +146,8 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
           uint16_t orientation = big_endian ? ReadBE16(value) : ReadLE16(value);
           // Only show warning if it's not the default upper left.
           if (orientation != 1) {
-            std::cout << "Warning: The Exif being removed contains orientation data, result image might have wrong "
-                         "orientation, use --keep-exif to keep Exif."
-                      << std::endl;
+            LogInfo("Warning: The Exif being removed contains orientation data, result image might have wrong "
+                    "orientation, use --keep-exif to keep Exif.");
           }
         }
         break;

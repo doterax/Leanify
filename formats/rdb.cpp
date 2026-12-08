@@ -2,16 +2,13 @@
 
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::cout;
-using std::endl;
 using std::string;
 
 // 531E98204F8542F0
@@ -20,7 +17,7 @@ const uint8_t Rdb::header_magic[] = { 0x35, 0x33, 0x31, 0x45, 0x39, 0x38, 0x32, 
 
 size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
   if (size_ <= 0x20) {
-    cerr << "Not a valid RDB file." << endl;
+    LogError("Not a valid RDB file.");
     return Format::Leanify(size_leanified);
   }
 
@@ -33,14 +30,14 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
   uint64_t index_offset = ReadLE64(p_read + 0x14);
 
   if (index_offset > size_) {
-    cerr << "index offset out of range: " << index_offset << endl;
+    LogError("index offset out of range: ", index_offset);
     return Format::Leanify(size_leanified);
   }
 
   uint64_t content_offset = index_offset + ReadLE64(p_read + 0x1C);
 
   if (content_offset < index_offset || content_offset > size_) {
-    cerr << "content offset out of range: " << content_offset << endl;
+    LogError("content offset out of range: ", content_offset);
     return Format::Leanify(size_leanified);
   }
 
@@ -65,7 +62,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
 
     size_t remaining_size = fp_ + size_leanified + size_ - p_read;
     if (p_index + 8 > fp_ + content_offset) {
-      cerr << "index is overlapping with content" << endl;
+      LogError("index is overlapping with content");
       memmove(p_read - rdb_size_leanified - size_leanified, p_read, remaining_size);
       p_read += remaining_size;
       break;
@@ -73,7 +70,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
 
     uint64_t file_size = ReadLE64(p_index + 8);
     if (file_size > static_cast<uint64_t>(remaining_size)) {
-      cerr << "file size out of range: " << file_size << endl;
+      LogError("file size out of range: ", file_size);
       memmove(p_read - rdb_size_leanified - size_leanified, p_read, remaining_size);
       p_read += remaining_size;
       break;

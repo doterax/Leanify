@@ -2,16 +2,14 @@
 
 #include <algorithm>
 #include <cstring>
-#include <iostream>
 #include <utility>
 
+#include "../log.h"
 #include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
 
-using std::cerr;
-using std::endl;
 using std::string;
 
 const uint8_t Pe::header_magic[] = { 'M', 'Z' };
@@ -32,7 +30,7 @@ const string resource_types[] = {
 size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
   // e_lfanew lives at 0x3C in the DOS header
   if (size_ < 0x40) {
-    cerr << "Not a valid PE file." << endl;
+    LogError("Not a valid PE file.");
     return Format::Leanify(size_leanified);
   }
 
@@ -51,7 +49,7 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
                             sizeof(ImageSectionHeader) * image_file_header->NumberOfSections) > size_ ||
       (optional_header->Magic != 0x10B && optional_header->Magic != 0x20B) || optional_header->FileAlignment == 0 ||
       optional_header->SectionAlignment == 0) {
-    cerr << "Not a valid PE file." << endl;
+    LogError("Not a valid PE file.");
     return Format::Leanify(size_leanified);
   }
 
@@ -419,7 +417,7 @@ void Pe::TraverseRSRC(ImageResourceDirectory* res_dir, string name /*= ""*/, con
     }
 
     if (entry[i].OffsetToDirectory > rsrc_raw_size_) {
-      cerr << "Invalid resource address!" << endl;
+      LogError("Invalid resource address!");
       return;
     }
     if (entry[i].DataIsDirectory) {

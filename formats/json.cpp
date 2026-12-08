@@ -8,6 +8,7 @@
 #include <cstring>
 #include <string>
 
+#include "../log.h"
 #include "../utils.h"
 #include "../options.h"
 

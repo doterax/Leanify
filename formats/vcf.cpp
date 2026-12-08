@@ -6,10 +6,9 @@
 #include <vector>
 
 #include "base64.h"
+#include "../log.h"
 #include "../options.h"
 
-using std::cout;
-using std::endl;
 using std::string;
 using std::vector;
 
@@ -66,8 +65,8 @@ size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
       end--;
 
     if (GetOptions().verbose) {
-      cout << string(reinterpret_cast<char*>(photo_magic), start + 12 - photo_magic) << "... found at offset 0x"
-           << std::hex << photo_magic - fp_ << std::dec << endl;
+      VerbosePrint(string(reinterpret_cast<char*>(photo_magic), start + 12 - photo_magic), "... found at offset 0x",
+                   std::hex, photo_magic - fp_);
     }
     size_t new_size = Base64(p_read, end - p_read, depth_).Leanify(p_read - p_write);
     p_write += new_size;

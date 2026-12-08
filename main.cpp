@@ -29,6 +29,7 @@
 #include <taskflow/taskflow.hpp>
 
 #include "fileio.h"
+#include "log.h"
 #include "library.h"
 #include "leanify.h"
 #include "options.h"
@@ -196,7 +197,7 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
     options->verbose = false;
 
   if (options->parallel && options->verbose) {
-    cerr << "Verbose logs not supported in parallel mode." << endl;
+    LogError("Verbose logs not supported in parallel mode.");
     return 1;
   }
   return std::nullopt;
@@ -268,14 +269,14 @@ void ProcessFile(const std::filesystem::path& file_path) {
     }
 
     if (result.new_size < original_size && !WriteFile(file_path, data->data(), result.new_size)) {
-      cerr << "Error writing file: " << filename << endl;
+      LogError("Error writing file: ", filename);
       error_count++;
     }
   } catch (const std::exception& e) {
-    cerr << "Error processing " << filename << ": " << e.what() << endl;
+    LogError("Error processing ", filename, ": ", e.what());
     error_count++;
   } catch (...) {
-    cerr << "Unknown error processing " << filename << endl;
+    LogError("Unknown error processing ", filename);
     error_count++;
   }
 }
@@ -344,7 +345,7 @@ int main(int argc, char** argv) {
       Library::Initialize(request.library_path);
       cout << "Library storage: " << Library::GetStorageName() << endl << endl;
     } catch (const std::runtime_error& e) {
-      cerr << "Error: " << e.what() << endl << endl;
+      LogError("Error: ", e.what(), '\n');
       return 1;
     }
   }
