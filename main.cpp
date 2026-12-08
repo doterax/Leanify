@@ -28,6 +28,7 @@
 #include <CLI/CLI11.hpp>
 #include <taskflow/taskflow.hpp>
 
+#include "file_collector.h"
 #include "fileio.h"
 #include "log.h"
 #include "library.h"

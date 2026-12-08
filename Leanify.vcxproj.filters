@@ -252,6 +252,9 @@
     <ClCompile Include="formats\mime.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="file_collector.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="fileio.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -260,6 +263,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="file_collector.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="fileio.h">
       <Filter>Header Files</Filter>
     </ClInclude>
