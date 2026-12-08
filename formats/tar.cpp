@@ -80,14 +80,29 @@ bool IsRegularFile(uint8_t type) {
   return type == 0 || type == '0';
 }
 
+// The end of the last non-zero byte. A zero block at or after it starts the end-of-archive padding; a zero block
+// before it is followed by more data (e.g. archives concatenated with cat), which must be kept.
+const uint8_t* ContentEnd(const uint8_t* data, size_t size) {
+  const uint8_t* end = data + size;
+  while (end > data && end[-1] == 0)
+    end--;
+  return end;
+}
+
 // Walk the whole archive read-only and make sure every entry's data lies inside the buffer. Leanify() rewrites the
 // archive in place, so it must never start on an archive it cannot finish.
 bool ValidateArchive(const uint8_t* data, size_t size) {
   const uint8_t* p = data;
   const uint8_t* end = data + size;
+  const uint8_t* content_end = ContentEnd(data, size);
   while (static_cast<size_t>(end - p) >= kBlockSize) {
-    if (CalcChecksum(p) == 256)
-      return true;  // end-of-archive marker
+    if (CalcChecksum(p) == 256) {
+      if (p >= content_end)
+        return true;  // end-of-archive marker
+      // Leanify() copies zero blocks followed by more data verbatim.
+      p += kBlockSize;
+      continue;
+    }
     if (!HeaderChecksumMatches(p)) {
       // Leanify() copies such blocks verbatim, one block at a time.
       p += kBlockSize;
@@ -119,14 +134,23 @@ size_t Tar::Leanify(size_t size_leanified /*= 0*/) {
   uint8_t* p_read = fp_;
   // Everything before the original end of the archive may be written once it has been read.
   uint8_t* const read_end = fp_ + size_;
+  // Computed before anything is written.
+  const uint8_t* const content_end = ContentEnd(fp_, size_);
   fp_ -= size_leanified;
   uint8_t* p_write = fp_;
 
   while (static_cast<size_t>(read_end - p_read) >= kBlockSize) {
     int checksum = CalcChecksum(p_read);
     // 256 means the record is all 0
-    if (checksum == 256)
-      break;
+    if (checksum == 256) {
+      if (p_read >= content_end)
+        break;
+      // Padding between concatenated archives: keep it, the data after it is still part of the file.
+      memmove(p_write, p_read, kBlockSize);
+      p_read += kBlockSize;
+      p_write += kBlockSize;
+      continue;
+    }
 
     memmove(p_write, p_read, kBlockSize);
     p_read += kBlockSize;
