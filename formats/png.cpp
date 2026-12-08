@@ -45,6 +45,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
 
   uint8_t* idat_addr = nullptr;
   int idat_count = 0;
+  bool animated = false;
 
   do {
     // read chunk length
@@ -70,6 +71,8 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
       // save IDAT chunk address
       idat_addr = p_write;
       idat_count++;
+    } else if (chunk_type == 0x4C546361) {  // acTL
+      animated = true;
     }
 
     bool should_remove = [&]() {
@@ -128,7 +131,12 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   {
     ZopfliPNGOptions zopflipng_options;
     zopflipng_options.use_zopfli = !GetOptions().fast;
-    zopflipng_options.lossy_transparent = GetOptions().png.lossy_transparent;
+    // ZopfliPNG only re-encodes the default image (IDAT) and copies the fdAT frames as they are. Those frames are
+    // stored in the colour type, bit depth and palette of IHDR/PLTE, so changing them (chosen from the first frame
+    // alone) would garble the rest of the animation. The lossy transparency pass also drops palette entries the
+    // first frame does not use, so it is off for animations too.
+    zopflipng_options.keep_colortype = animated;
+    zopflipng_options.lossy_transparent = GetOptions().png.lossy_transparent && !animated;
     // see the switch above for information about these chunks
     zopflipng_options.keepchunks = { "acTL", "fcTL", "fdAT", "npTc" };
     // Chunks of these types that are still in the file were kept by the loop above.

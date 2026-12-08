@@ -168,6 +168,9 @@ Remove all ancillary chunks except for:
 
 Optimize with `ZopfliPNG`.
 
+In animated PNGs only the default image is recompressed, and its colour type, bit depth and palette are kept, because
+the other frames are stored in them.
+
 By default the RGB values of fully transparent pixels may be changed to compress better. This is invisible, but matters
 for textures that are filtered, mipmapped or premultiplied; use `--png-lossless-transparent` to keep them.
 
