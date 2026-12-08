@@ -188,7 +188,8 @@ std::string Minify(const char* p, const char* end, double tolerance) {
       while (p < end && *p != '\n')
         p++;
     } else if (c == '/' && p + 1 < end && p[1] == '*') {
-      const char* close = std::search(p + 2, end, "*/", "*/" + 2);
+      static constexpr char kClose[] = "*/";
+      const char* close = std::search(p + 2, end, kClose, kClose + 2);
       p = close == end ? end : close + 2;
     } else if (c == '"') {
       const char* start = p++;
