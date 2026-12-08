@@ -40,7 +40,8 @@ size_t Mime::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
 
-    VerbosePrint(string(reinterpret_cast<char*>(start), 8), "... found at offset 0x", std::hex, start - fp_);
+    VerbosePrint(string(reinterpret_cast<char*>(start), std::min(start + 8, end) - start), "... found at offset 0x",
+                 std::hex, start - fp_);
     out.Replace(end, [this](uint8_t* p, size_t n, size_t shift) { return Base64(p, n, depth_).Leanify(shift); });
   }
   fp_ -= size_leanified;

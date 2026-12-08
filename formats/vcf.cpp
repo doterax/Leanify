@@ -25,12 +25,14 @@ size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
     uint8_t* photo_magic = found + 1;  // skip the newline
+    // Just after "PHOTO;", where the parameters start. At most out.end().
+    uint8_t* const params = found + magic.size();
 
-    uint8_t* line_end = std::find(photo_magic + magic.size(), out.end(), '\n');
+    uint8_t* line_end = std::find(params, out.end(), '\n');
 
     // Check if current line contains any of the |base64_sign|.
     if (!std::any_of(base64_sign.begin(), base64_sign.end(), [&](const string& s) {
-          return std::search(photo_magic + magic.size() - 1, line_end, s.begin(), s.end()) < line_end;
+          return std::search(params, line_end, s.begin(), s.end()) < line_end;
         })) {
       // Not base64 encoded, skipping
       out.CopyTo(line_end);
@@ -38,7 +40,7 @@ size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     // The value starts after the ':' that ends the property name and parameters.
-    uint8_t* colon = std::find(photo_magic + magic.size(), line_end, ':');
+    uint8_t* colon = std::find(params, line_end, ':');
     if (colon == line_end) {
       out.CopyTo(line_end);
       continue;
@@ -62,8 +64,8 @@ size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
       end--;
 
     if (GetOptions().verbose) {
-      VerbosePrint(string(reinterpret_cast<char*>(photo_magic), start + 12 - photo_magic), "... found at offset 0x",
-                   std::hex, photo_magic - fp_);
+      VerbosePrint(string(reinterpret_cast<char*>(photo_magic), std::min(start + 12, end) - photo_magic),
+                   "... found at offset 0x", std::hex, photo_magic - fp_);
     }
     out.Replace(end, [this](uint8_t* p, size_t n, size_t shift) { return Base64(p, n, depth_).Leanify(shift); });
   }
