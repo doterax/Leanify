@@ -5,15 +5,22 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 // Read entire file into a vector. Returns nullopt on error, empty vector for empty files.
 std::optional<std::vector<uint8_t>> ReadFile(const std::filesystem::path& filepath);
 
-// Write data to file atomically (temp file + rename). Returns true on success.
+// Replace the file's contents with |data|: writes a temp file and swaps it in, keeping the original permissions
+// (mode and owner; attributes and ACLs on Windows). Writes through symlinks, and overwrites hard-linked files in
+// place so that the links are kept. Returns true on success.
 bool WriteFile(const std::filesystem::path& filepath, const uint8_t* data, size_t size);
 
-// Collect all regular files under a path (recursively for directories).
-std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& path);
+// Conversions between paths and UTF-8 strings. Command-line arguments are UTF-8 on every platform (on Windows they
+// come from the wide command line), and paths are converted through char8_t so that MSVC does not use the ANSI code
+// page.
+std::filesystem::path PathFromUtf8(std::string_view utf8);
+std::string PathToUtf8(const std::filesystem::path& path);
 
 #endif  // FILEIO_H_

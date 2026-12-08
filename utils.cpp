@@ -1,33 +1,50 @@
 #include "utils.h"
 
-#ifdef _WIN32
-#include <Windows.h>  // WideCharToMultiByte
-#else
-#include <iconv.h>  // convert UTF16 to UTF8 on non Windows
-#include <cstdio>
-#endif
+#include "bytes.h"
 
-using std::cout;
-using std::endl;
 using std::string;
 
-// convert UNICODE string aka UTF16 string
-// to multi byte string aka UTF8 string
-void UTF16toMBS(const wchar_t* u, size_t srclen, char* mbs, size_t dstlen) {
-#ifdef _WIN32
-  WideCharToMultiByte(CP_ACP, 0, u, srclen / 2, mbs, dstlen, nullptr, nullptr);
-#else
-  iconv_t conv = iconv_open("UTF-8", "UTF-16");
-  if (iconv(conv, (char**)&u, &srclen, &mbs, &dstlen) == (size_t)-1)
-    perror("iconv");
-  iconv_close(conv);
-#endif  // _WIN32
+namespace {
+
+void AppendUtf8(uint32_t c, string* out) {
+  if (c < 0x80) {
+    *out += static_cast<char>(c);
+  } else if (c < 0x800) {
+    *out += static_cast<char>(0xC0 | (c >> 6));
+    *out += static_cast<char>(0x80 | (c & 0x3F));
+  } else if (c < 0x10000) {
+    *out += static_cast<char>(0xE0 | (c >> 12));
+    *out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+    *out += static_cast<char>(0x80 | (c & 0x3F));
+  } else {
+    *out += static_cast<char>(0xF0 | (c >> 18));
+    *out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+    *out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+    *out += static_cast<char>(0x80 | (c & 0x3F));
+  }
 }
 
-void PrintFileName(const string& name, int depth) {
-  for (int i = 1; i < depth; i++)
-    cout << "-> ";
-  cout << name << endl;
+}  // namespace
+
+string Utf16LeToUtf8(const uint8_t* data, size_t size) {
+  string out;
+  const size_t units = size / 2;
+  for (size_t i = 0; i < units; i++) {
+    uint32_t c = ReadLE16(data + 2 * i);
+    if (c == 0)
+      break;
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < units) {
+      const uint32_t low = ReadLE16(data + 2 * (i + 1));
+      if (low >= 0xDC00 && low <= 0xDFFF) {
+        c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
+        i++;
+      }
+    }
+    if (c >= 0xD800 && c <= 0xDFFF)
+      c = 0xFFFD;  // unpaired surrogate
+    AppendUtf8(c, &out);
+  }
+  return out;
 }
 
 // Shrink consecutive space, newline and tab in the given string to one space

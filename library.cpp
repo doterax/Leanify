@@ -1,104 +1,145 @@
 #include "library.h"
-#include "fileio.h"
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
+#include <stdexcept>
 #include <string>
-#include <filesystem>
+#include <vector>
 
 #include <SHA1/sha1.hpp>
 
-// --- LibraryEntry implementation ---
+#include "bytes.h"
+#include "fileio.h"
 
-LibraryEntry::LibraryEntry(std::string path) : _path(std::move(path)) {}
+namespace {
 
-bool LibraryEntry::isExists() const {
-  return std::filesystem::exists(_path);
+// Entry layout: magic | payload size (uint64, little endian) | SHA-1 of the payload (40 hex chars) | payload.
+// Load() accepts an entry only if all of it checks out, so a truncated or otherwise damaged entry (interrupted
+// write, concurrent writers, disk errors) is treated as a cache miss instead of being written over the user's file.
+constexpr char kEntryMagic[8] = { 'L', 'N', 'F', 'Y', 'L', 'I', 'B', '1' };
+constexpr size_t kHashHexSize = SHA1_HEX_SIZE - 1;
+constexpr size_t kEntryHeaderSize = sizeof(kEntryMagic) + 8 + kHashHexSize;
+
+// Bump this whenever the cache format or hashing scheme changes so that previously-written (potentially poisoned)
+// entries are never reused.
+constexpr char kLibraryVersion[] = "leanify-lib-v3";
+
+// sha1::add takes a uint32_t size, so feed larger inputs in chunks.
+void AddData(sha1& hash, const void* data, size_t size) {
+  const uint8_t* p = static_cast<const uint8_t*>(data);
+  constexpr size_t kChunk = 1u << 30;
+  while (size > 0) {
+    uint32_t n = static_cast<uint32_t>(std::min(size, kChunk));
+    hash.add(p, n);
+    p += n;
+    size -= n;
+  }
 }
 
-void LibraryEntry::Save(const void* data, size_t dataSize) {
-  WriteFile(_path, static_cast<const uint8_t*>(data), dataSize);
+// Finalizes |hash| and returns it as 40 hex characters. SHA-1 must be finalized before it is read: otherwise the
+// last incomplete block and the message length are not mixed in, and inputs sharing a prefix collide.
+std::string FinishHex(sha1& hash) {
+  hash.finalize();
+  char hex[SHA1_HEX_SIZE];
+  hash.print_hex(hex);
+  return std::string(hex, kHashHexSize);
 }
 
-size_t LibraryEntry::Load(void* data, size_t dataSize) const {
-  auto content = ReadFile(_path);
-  if (!content || content->empty())
-    return 0;
-  size_t copySize = std::min(content->size(), dataSize);
-  std::memcpy(data, content->data(), copySize);
-  return copySize;
+std::string HashHex(const void* data, size_t size) {
+  sha1 hash;
+  AddData(hash, data, size);
+  return FinishHex(hash);
 }
 
-// --- DirectoryStorage ---
-
+// Entries live in <directory>/<first two hex digits>/<hash>.
 class DirectoryStorage {
- private:
-  std::string _pathToDirectory;
-
-  LibraryEntry CreateEntry(const std::string& hash) {
-    auto firstTwo = std::string(hash, 0, 2);
-    auto directory = std::filesystem::path(_pathToDirectory) / firstTwo;
-    std::filesystem::create_directories(directory);
-    auto fullPath = directory / hash;
-    return LibraryEntry(fullPath.string());
-  }
-
  public:
-  explicit DirectoryStorage(const std::string& pathToDirectory) : _pathToDirectory(pathToDirectory) {
-    if (_pathToDirectory == "*") {
-      _pathToDirectory = (std::filesystem::temp_directory_path() / "leanify_library").string();
-    }
-    std::filesystem::create_directories(_pathToDirectory);
-    if (!std::filesystem::is_directory(_pathToDirectory))
-      throw std::runtime_error("Library directory does not exist: " + _pathToDirectory);
+  explicit DirectoryStorage(const std::string& library) {
+    if (library == "*")
+      directory_ = std::filesystem::temp_directory_path() / "leanify_library";
+    else
+      directory_ = PathFromUtf8(library);
+    name_ = PathToUtf8(directory_);
+    std::filesystem::create_directories(directory_);
+    if (!std::filesystem::is_directory(directory_))
+      throw std::runtime_error("Library directory does not exist: " + name_);
   }
 
-  LibraryEntry GetEntry(void* data, size_t dataSize, const char* tag) {
-    // Bump this whenever the cache format or hashing scheme changes so that
-    // previously-written (potentially poisoned) entries are never reused.
-    static constexpr const char kLibraryVersion[] = "leanify-lib-v2";
-
+  LibraryEntry GetEntry(const void* data, size_t size, const char* tag) const {
     sha1 hash;
     hash.add(kLibraryVersion);
     hash.add(tag);
-    // Feed the data in chunks to avoid the uint32_t size truncation in sha1::add.
-    const uint8_t* ptr = static_cast<const uint8_t*>(data);
-    constexpr size_t kChunk = 1u << 30;  // 1 GiB, well within uint32_t range
-    while (dataSize > 0) {
-      uint32_t n = static_cast<uint32_t>(std::min(dataSize, kChunk));
-      hash.add(ptr, n);
-      ptr += n;
-      dataSize -= n;
-    }
-    // SHA-1 must be finalized before reading the state, otherwise any bytes in
-    // the last (incomplete) 64-byte block and the message length are not mixed
-    // in, which causes hash collisions between inputs that share a prefix of a
-    // multiple of 64 bytes. That manifested as the library cache returning the
-    // wrong (cached) output for distinct JSON files.
-    hash.finalize();
-    char hex[SHA1_HEX_SIZE];
-    hash.print_hex(hex);
-    return CreateEntry(hex);
+    // Terminate the tag so that (tag, data) pairs cannot run into each other.
+    hash.add(static_cast<uint8_t>(0));
+    AddData(hash, data, size);
+    const std::string key = FinishHex(hash);
+
+    auto bucket = directory_ / key.substr(0, 2);
+    std::filesystem::create_directories(bucket);
+    return LibraryEntry(bucket / key);
   }
 
-  const std::string& GetStorageName() const {
-    return _pathToDirectory;
-  }
+  const std::string& name() const { return name_; }
+
+ private:
+  std::filesystem::path directory_;
+  std::string name_;  // directory_ as UTF-8, for messages
 };
 
-static DirectoryStorage* LibraryStorage = nullptr;
+std::unique_ptr<DirectoryStorage> storage;
 
-void Library::Initialize(const std::string& library) {
-  LibraryStorage = new DirectoryStorage(library);
+}  // namespace
+
+LibraryEntry::LibraryEntry(std::filesystem::path path) : path_(std::move(path)) {}
+
+bool LibraryEntry::Exists() const {
+  return std::filesystem::exists(path_);
 }
 
-std::optional<LibraryEntry> Library::GetEntry(void* data, size_t dataSize, const char* tag) {
-  if (!LibraryStorage)
+void LibraryEntry::Save(const void* data, size_t size) {
+  std::vector<uint8_t> entry(kEntryHeaderSize + size);
+  uint8_t* p = entry.data();
+  std::memcpy(p, kEntryMagic, sizeof(kEntryMagic));
+  p += sizeof(kEntryMagic);
+  WriteLE64(p, size);
+  p += 8;
+  std::memcpy(p, HashHex(data, size).data(), kHashHexSize);
+  p += kHashHexSize;
+  if (size)
+    std::memcpy(p, data, size);
+  WriteFile(path_, entry.data(), entry.size());
+}
+
+size_t LibraryEntry::Load(void* data, size_t max_size) const {
+  auto content = ReadFile(path_);
+  if (!content || content->size() < kEntryHeaderSize ||
+      std::memcmp(content->data(), kEntryMagic, sizeof(kEntryMagic)) != 0)
+    return 0;
+  const uint8_t* p = content->data() + sizeof(kEntryMagic);
+  uint64_t size = ReadLE64(p);
+  p += 8;
+  // An entry is the result of leanifying exactly this input, so it can never be larger than it.
+  if (size == 0 || size > max_size || size != content->size() - kEntryHeaderSize)
+    return 0;
+  const uint8_t* payload = content->data() + kEntryHeaderSize;
+  if (std::memcmp(HashHex(payload, size).data(), p, kHashHexSize) != 0)
+    return 0;
+  std::memcpy(data, payload, size);
+  return size;
+}
+
+void Library::Initialize(const std::string& library) {
+  storage = std::make_unique<DirectoryStorage>(library);
+}
+
+std::optional<LibraryEntry> Library::GetEntry(const void* data, size_t size, const char* tag) {
+  if (!storage)
     return std::nullopt;
-  return LibraryStorage->GetEntry(data, dataSize, tag);
+  return storage->GetEntry(data, size, tag);
 }
 
 const std::string& Library::GetStorageName() {
-  static std::string none = "None";
-  return LibraryStorage ? LibraryStorage->GetStorageName() : none;
+  static const std::string none = "None";
+  return storage ? storage->name() : none;
 }

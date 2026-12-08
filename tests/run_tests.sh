@@ -8,6 +8,9 @@
 # Tests:
 #   1. Determinism: leanify produces identical output on two independent runs
 #   2. Correctness: output matches the pre-computed expected results in tests/output
+#   3. JSON lossy mode: tests/output_lossy after --json-lossy 1e-6
+#   4. Fast mode sanity: -f never empties, grows or truncates a file
+#   5. Options: -o, --keep-mtime, --ext-include/--ext-exclude, metadata --keep-* / --png-keep
 #
 set -euo pipefail
 
@@ -239,6 +242,129 @@ if [ -d "$LOSSY_EXPECTED_DIR" ]; then
     fi
     echo ""
 fi
+
+# --- Test 4: Fast mode sanity ---
+# Fast mode takes other code paths (no recompression). Its output is not pinned by golden files, but it must never
+# lose data: every non-empty input stays non-empty and never grows, and a JPEG keeps its first and last two bytes
+# (SOI, and EOI or whatever trailing data the input ends with).
+echo "=== Test: Fast mode sanity (-f) ==="
+FAST_TEMP="$TEMP_BASE/fast"
+mkdir -p "$FAST_TEMP"
+cp -r "$INPUT_DIR"/. "$FAST_TEMP"/
+"$LEANIFY" -f -q "$(to_native "$FAST_TEMP")" >/dev/null 2>&1 || true
+FAST_OK=true
+for f in "$INPUT_DIR"/*; do
+    [ -f "$f" ] || continue
+    fname="$(basename "$f")"
+    in_size=$(wc -c < "$f" | tr -d ' ')
+    out_size=$(wc -c < "$FAST_TEMP/$fname" | tr -d ' ')
+    if [ "$in_size" -gt 0 ] && [ "$out_size" -eq 0 ]; then
+        echo "  FAIL: $fname became empty"
+        FAST_OK=false
+    elif [ "$out_size" -gt "$in_size" ]; then
+        echo "  FAIL: $fname grew ($in_size -> $out_size)"
+        FAST_OK=false
+    elif [[ "$fname" == *.jpg ]] && \
+         { [ "$(head -c 2 "$FAST_TEMP/$fname" | od -An -tx1)" != "$(head -c 2 "$f" | od -An -tx1)" ] || \
+           [ "$(tail -c 2 "$FAST_TEMP/$fname" | od -An -tx1)" != "$(tail -c 2 "$f" | od -An -tx1)" ]; }; then
+        echo "  FAIL: $fname is no longer a complete JPEG"
+        FAST_OK=false
+    else
+        echo "  OK:   $fname"
+    fi
+done
+if $FAST_OK; then
+    echo "PASSED: Fast mode sanity test"
+else
+    echo "FAILED: Fast mode sanity test"
+    FAILED=1
+fi
+echo ""
+
+# --- Test 5: Command-line options that change where and how results are written ---
+echo "=== Test: Output options ==="
+OPT_TEMP="$TEMP_BASE/options"
+mkdir -p "$OPT_TEMP"
+OPT_OK=true
+opt_check() {  # opt_check <description> <condition...>
+    local desc="$1"; shift
+    if "$@"; then
+        echo "  OK:   $desc"
+    else
+        echo "  FAIL: $desc"
+        OPT_OK=false
+    fi
+}
+SAMPLE=froggy.png
+
+# -o writes the result to another file and leaves the input unchanged.
+cp "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in.png"
+"$LEANIFY" -q -o "$(to_native "$OPT_TEMP/out.png")" "$(to_native "$OPT_TEMP/in.png")" >/dev/null 2>&1 || true
+opt_check "-o leaves the input unchanged" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in.png"
+opt_check "-o writes the leanified result" files_equal "$EXPECTED_DIR/$SAMPLE" "$OPT_TEMP/out.png"
+
+# -o with more than one input file is refused before anything is written.
+cp "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in2.png"
+if "$LEANIFY" -q -o "$(to_native "$OPT_TEMP/out2.png")" "$(to_native "$OPT_TEMP/in.png")" \
+       "$(to_native "$OPT_TEMP/in2.png")" >/dev/null 2>&1; then
+    opt_check "-o with two inputs fails" false
+else
+    opt_check "-o with two inputs fails" true
+fi
+opt_check "-o with two inputs writes nothing" test ! -e "$OPT_TEMP/out2.png"
+opt_check "-o with two inputs leaves the inputs unchanged" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in2.png"
+
+# --keep-mtime gives the rewritten file the modification time of the original.
+cp "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/mtime.png"
+touch -t 202001020304.05 "$OPT_TEMP/mtime.png" "$OPT_TEMP/mtime.ref"
+"$LEANIFY" -q --keep-mtime "$(to_native "$OPT_TEMP/mtime.png")" >/dev/null 2>&1 || true
+opt_check "--keep-mtime rewrites the file" files_equal "$EXPECTED_DIR/$SAMPLE" "$OPT_TEMP/mtime.png"
+opt_check "--keep-mtime keeps the modification time" \
+    test ! "$OPT_TEMP/mtime.png" -nt "$OPT_TEMP/mtime.ref" -a ! "$OPT_TEMP/mtime.png" -ot "$OPT_TEMP/mtime.ref"
+
+# --ext-include / --ext-exclude select files by extension (case-insensitive, leading dot optional).
+JSON_SAMPLE=011828a47.json
+mkdir -p "$OPT_TEMP/ext_in" "$OPT_TEMP/ext_ex"
+cp "$INPUT_DIR/$SAMPLE" "$INPUT_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_in/"
+cp "$INPUT_DIR/$SAMPLE" "$INPUT_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_ex/"
+"$LEANIFY" -q --ext-include JSON "$(to_native "$OPT_TEMP/ext_in")" >/dev/null 2>&1 || true
+opt_check "--ext-include processes matching files" files_equal "$EXPECTED_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_in/$JSON_SAMPLE"
+opt_check "--ext-include skips other files" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/ext_in/$SAMPLE"
+"$LEANIFY" -q --ext-exclude .png,txt "$(to_native "$OPT_TEMP/ext_ex")" >/dev/null 2>&1 || true
+opt_check "--ext-exclude skips matching files" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/ext_ex/$SAMPLE"
+opt_check "--ext-exclude processes other files" files_equal "$EXPECTED_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_ex/$JSON_SAMPLE"
+
+# Metadata options keep exactly the selected metadata (the golden files above check that the default removes it all).
+contains() { LC_ALL=C grep -aq "$2" "$1"; }
+meta_check() {  # meta_check <options> <file> <strings that must remain> -- <strings that must go>
+    local opts="$1" file="$2"; shift 2
+    cp "$INPUT_DIR/$file" "$OPT_TEMP/$file"
+    # shellcheck disable=SC2086
+    "$LEANIFY" -q $opts "$(to_native "$OPT_TEMP/$file")" >/dev/null 2>&1 || true
+    local keep=true ok=true
+    for s in "$@"; do
+        if [ "$s" = "--" ]; then keep=false; continue; fi
+        if $keep; then contains "$OPT_TEMP/$file" "$s" || ok=false
+        else ! contains "$OPT_TEMP/$file" "$s" || ok=false; fi
+    done
+    opt_check "$opts on $file" $ok
+}
+meta_check "--png-keep pHYs" png_metadata.png pHYs -- tEXt eXIf iTXt
+meta_check "--png-keep tEXt,pHYs" png_metadata.png pHYs tEXt -- eXIf iTXt
+meta_check "--keep-exif" png_metadata.png eXIf -- pHYs tEXt iTXt
+meta_check "--keep-xmp" png_metadata.png "XML:com.adobe.xmp" -- "Title" pHYs eXIf
+meta_check "--keep-exif" jpeg_metadata.jpg "Exif" -- "Photoshop" "a comment"
+meta_check "--keep-xmp" jpeg_metadata.jpg "xap/1.0" -- "Exif" "Photoshop" "a comment"
+meta_check "--keep-iptc" jpeg_metadata.jpg "Photoshop" -- "Exif" "xap/1.0" "a comment"
+meta_check "--jpeg-keep-all" jpeg_metadata.jpg "Exif" "xap/1.0" "Photoshop" "a comment"
+
+if $OPT_OK; then
+    echo "PASSED: Output options test"
+else
+    echo "FAILED: Output options test"
+    FAILED=1
+fi
+echo ""
 
 # --- Summary ---
 if [ "$FAILED" -eq 0 ]; then

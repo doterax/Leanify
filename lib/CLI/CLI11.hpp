@@ -262,7 +262,8 @@
 
 
 #if defined(_WIN32)
-#if !(defined(_AMD64_) || defined(_X86_) || defined(_ARM_))
+// Leanify: also skip when _ARM64_/_ARM64EC_ is set (MinGW's _mingw_mac.h defines _ARM64_ 1 on ARM64).
+#if !(defined(_AMD64_) || defined(_X86_) || defined(_ARM_) || defined(_ARM64_) || defined(_ARM64EC_))
 #if defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || defined(__x86_64) || defined(_M_X64) ||           \
     defined(_M_AMD64)
 #define _AMD64_

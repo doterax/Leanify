@@ -2,9 +2,8 @@
 #define FORMATS_SWF_H_
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_fast;
-extern int iterations;
 
 class Swf : public Format {
  public:

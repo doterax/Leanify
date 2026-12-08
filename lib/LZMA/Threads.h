@@ -97,7 +97,8 @@ typedef UInt64 CCpuSet;
 
 #define THREAD_FUNC_CALL_TYPE MY_STD_CALL
 
-#if defined(_WIN32) && defined(__GNUC__)
+/* Leanify: x86 only; the attribute does not exist on ARM64 (clang: -Wunknown-attributes). */
+#if defined(_WIN32) && defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
 /* GCC compiler for x86 32-bit uses the rule:
    the stack is 16-byte aligned before CALL instruction for function calling.
    But only root function main() contains instructions that
