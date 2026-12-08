@@ -22,6 +22,9 @@
 
 + Exit code is non-zero when a file cannot be read or written or a path does not exist.
 
++ Build: requires C++20 (gcc 11+, clang 12+, Visual Studio 2019 16.11+). Updated Taskflow to 4.1.0 and
+  LodePNG to 20261207; zopfli/zopflipng are unchanged (already the latest fork sources).
+
 + Build: header dependencies in the Makefile, `build_gcc.bat` builds again, AddressSanitizer job in CI.
 
 

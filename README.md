@@ -279,18 +279,18 @@ Usage: leanify [options] paths
 
 #### Windows
 
-* Visual Studio 2015+
+* Visual Studio 2019 16.11+ (C++20)
 
   Use Leanify.vcxproj
 
-* gcc 5+
+* gcc 11+
 
   `build_gcc.bat` or `mingw32-make`
 
 
 #### Linux, Mac
 
-  gcc 5+ or clang 3.6+
+  gcc 11+, clang 12+ or Apple Clang 13+ (C++20)
 ```
 make
 ```
