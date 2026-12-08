@@ -173,7 +173,7 @@ void Lua::FunctionParser() {
   }
 
   // Source line position list (optional debug data)
-  p_read_ += *((uint32_t*)p_read_) * 4 + 4;
+  p_read_ += static_cast<size_t>(ReadLE32(p_read_)) * 4 + 4;
 
   // Local list (optional debug data)
   i = ReadLE32(p_read_);

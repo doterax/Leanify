@@ -3,6 +3,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <iostream>
@@ -305,7 +306,7 @@ void RunBatch(std::vector<std::filesystem::path> files) {
 
   size_t parallel_tasks = 1;
   if (GetOptions().parallel)
-    parallel_tasks = std::thread::hardware_concurrency();
+    parallel_tasks = std::max(1u, std::thread::hardware_concurrency());  // 0 means unknown
 
   tf::Executor executor(parallel_tasks);
   executor.run(taskflow).wait();

@@ -47,8 +47,8 @@ std::optional<std::vector<uint8_t>> ReadFile(const std::filesystem::path& filepa
 namespace {
 
 // A temp file name next to |target| that no other file, thread or process uses: "<name>.<random>.leanify-tmp".
-// Opened with "x" semantics emulated by checking existence first; the random part makes a race practically
-// impossible.
+// The name is only checked not to exist; the file is not created exclusively, so another process could still take
+// the same name in between. The random, per-process seeded part makes that practically impossible.
 std::filesystem::path UniqueTempPath(const std::filesystem::path& target) {
   static std::atomic<uint64_t> counter{ 0 };
   static const uint64_t seed = [] {
