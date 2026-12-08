@@ -1,7 +1,10 @@
 #include "png.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <string>
+#include <string_view>
 
 #include <zopflipng/lodepng/lodepng.h>
 #include <zopflipng/zopflipng_lib.h>
@@ -16,6 +19,16 @@ using std::vector;
 
 
 const uint8_t Png::header_magic[] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+
+namespace {
+
+// Whether an iTXt chunk with this data (keyword, NUL, ...) holds XMP.
+bool IsXmpChunk(const uint8_t* data, size_t length) {
+  static constexpr std::string_view kXmpKeyword("XML:com.adobe.xmp\0", 18);
+  return length >= kXmpKeyword.size() && memcmp(data, kXmpKeyword.data(), kXmpKeyword.size()) == 0;
+}
+
+}  // namespace
 
 size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   // header
@@ -64,6 +77,11 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
       if ((chunk_type & 0x20) == 0)
         return false;
 
+      const auto& keep_chunks = GetOptions().png.keep_chunks;
+      if (std::binary_search(keep_chunks.begin(), keep_chunks.end(),
+                             std::string(reinterpret_cast<const char*>(p_read + 4), 4)))
+        return false;
+
       // Remove all ancillary chunks except the following.
       switch (chunk_type) {
         case 0x4C546361:  // acTL     APNG
@@ -77,6 +95,10 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
           return idat_addr != nullptr;
         case 0x50434369:  // iCCP     ICC profile
           return !GetOptions().keep_icc_profile;
+        case 0x66495865:  // eXIf     Exif
+          return !GetOptions().jpeg.keep_exif;
+        case 0x74585469:  // iTXt     international text, also used for XMP
+          return !(GetOptions().keep_xmp && IsXmpChunk(p_read + 8, chunk_length - 12));
         default:
           return true;
       }
@@ -109,8 +131,15 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     zopflipng_options.lossy_transparent = GetOptions().png.lossy_transparent;
     // see the switch above for information about these chunks
     zopflipng_options.keepchunks = { "acTL", "fcTL", "fdAT", "npTc" };
+    // Chunks of these types that are still in the file were kept by the loop above.
     if (GetOptions().keep_icc_profile)
       zopflipng_options.keepchunks.push_back("iCCP");
+    if (GetOptions().jpeg.keep_exif)
+      zopflipng_options.keepchunks.push_back("eXIf");
+    if (GetOptions().keep_xmp)
+      zopflipng_options.keepchunks.push_back("iTXt");
+    for (const auto& chunk : GetOptions().png.keep_chunks)
+      zopflipng_options.keepchunks.push_back(chunk);
     zopflipng_options.num_iterations = GetOptions().iterations;
     zopflipng_options.num_iterations_large = GetOptions().iterations;
 

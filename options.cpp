@@ -27,6 +27,9 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
       << ";png_lossy_transparent=" << png.lossy_transparent << ";keep_exif=" << jpeg.keep_exif
       << ";keep_icc=" << keep_icc_profile << ";jpeg_keep_all=" << jpeg.keep_all_metadata
       << ";jpeg_arithmetic=" << jpeg.force_arithmetic_coding << ";zip_deflate=" << zip.force_deflate
-      << ";json_lossy=" << tolerance;
+      << ";json_lossy=" << tolerance << ";keep_xmp=" << keep_xmp << ";keep_iptc=" << jpeg.keep_iptc
+      << ";png_keep=";
+  for (const auto& chunk : png.keep_chunks)
+    tag << chunk << ',';
   return tag.str();
 }

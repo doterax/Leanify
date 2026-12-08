@@ -53,6 +53,10 @@
 + New `--ext-include` / `--ext-exclude`: process only, or skip, files with the given extensions.
   Fixes https://github.com/JayXon/Leanify/issues/74.
 
++ Keeping metadata: new `--keep-xmp` (JPEG and PNG), `--keep-iptc` (JPEG) and `--png-keep <chunks>` (any PNG
+  chunk, e.g. `pHYs` for the DPI); `--keep-exif` also keeps the PNG `eXIf` chunk.
+  Fixes https://github.com/JayXon/Leanify/issues/83 and https://github.com/JayXon/Leanify/issues/26.
+
 + Build: requires C++20 (gcc 11+, clang 12+, Visual Studio 2019 16.11+). Updated Taskflow to 4.1.0 and
   LodePNG to 20261207; zopfli/zopflipng are unchanged (already the latest fork sources).
 

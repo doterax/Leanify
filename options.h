@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 // Every setting that affects how files are processed. main() fills one instance from the command line and installs it
 // with SetOptions() before any file is processed; after that it is only read, also from worker threads, so it needs
@@ -20,9 +21,14 @@ struct Options {
   int max_depth = 32;
   // Keep ICC profiles (JPEG and PNG).
   bool keep_icc_profile = false;
+  // Keep XMP metadata (JPEG APP1 XMP segments, PNG iTXt chunk "XML:com.adobe.xmp").
+  bool keep_xmp = false;
 
   struct Jpeg {
+    // Keep Exif: JPEG APP1 segments (Exif and XMP alike), PNG eXIf chunk.
     bool keep_exif = false;
+    // Keep IPTC (APP13 "Photoshop 3.0" segments).
+    bool keep_iptc = false;
     bool keep_all_metadata = false;
     bool force_arithmetic_coding = false;
   } jpeg;
@@ -30,6 +36,8 @@ struct Options {
   struct Png {
     // Allow altering hidden colors of fully transparent pixels.
     bool lossy_transparent = true;
+    // Ancillary chunk types to keep besides the ones always kept (e.g. "pHYs", "tEXt"), sorted, without duplicates.
+    std::vector<std::string> keep_chunks;
   } png;
 
   struct Zip {

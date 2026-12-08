@@ -10,7 +10,7 @@
 #   2. Correctness: output matches the pre-computed expected results in tests/output
 #   3. JSON lossy mode: tests/output_lossy after --json-lossy 1e-6
 #   4. Fast mode sanity: -f never empties, grows or truncates a file
-#   5. Output options: -o, --keep-mtime, --ext-include, --ext-exclude
+#   5. Options: -o, --keep-mtime, --ext-include/--ext-exclude, metadata --keep-* / --png-keep
 #
 set -euo pipefail
 
@@ -333,6 +333,30 @@ opt_check "--ext-include skips other files" files_equal "$INPUT_DIR/$SAMPLE" "$O
 "$LEANIFY" -q --ext-exclude .png,txt "$(to_native "$OPT_TEMP/ext_ex")" >/dev/null 2>&1 || true
 opt_check "--ext-exclude skips matching files" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/ext_ex/$SAMPLE"
 opt_check "--ext-exclude processes other files" files_equal "$EXPECTED_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_ex/$JSON_SAMPLE"
+
+# Metadata options keep exactly the selected metadata (the golden files above check that the default removes it all).
+contains() { LC_ALL=C grep -aq "$2" "$1"; }
+meta_check() {  # meta_check <options> <file> <strings that must remain> -- <strings that must go>
+    local opts="$1" file="$2"; shift 2
+    cp "$INPUT_DIR/$file" "$OPT_TEMP/$file"
+    # shellcheck disable=SC2086
+    "$LEANIFY" -q $opts "$(to_native "$OPT_TEMP/$file")" >/dev/null 2>&1 || true
+    local keep=true ok=true
+    for s in "$@"; do
+        if [ "$s" = "--" ]; then keep=false; continue; fi
+        if $keep; then contains "$OPT_TEMP/$file" "$s" || ok=false
+        else ! contains "$OPT_TEMP/$file" "$s" || ok=false; fi
+    done
+    opt_check "$opts on $file" $ok
+}
+meta_check "--png-keep pHYs" png_metadata.png pHYs -- tEXt eXIf iTXt
+meta_check "--png-keep tEXt,pHYs" png_metadata.png pHYs tEXt -- eXIf iTXt
+meta_check "--keep-exif" png_metadata.png eXIf -- pHYs tEXt iTXt
+meta_check "--keep-xmp" png_metadata.png "XML:com.adobe.xmp" -- "Title" pHYs eXIf
+meta_check "--keep-exif" jpeg_metadata.jpg "Exif" -- "Photoshop" "a comment"
+meta_check "--keep-xmp" jpeg_metadata.jpg "xap/1.0" -- "Exif" "Photoshop" "a comment"
+meta_check "--keep-iptc" jpeg_metadata.jpg "Photoshop" -- "Exif" "xap/1.0" "a comment"
+meta_check "--jpeg-keep-all" jpeg_metadata.jpg "Exif" "xap/1.0" "Photoshop" "a comment"
 
 if $OPT_OK; then
     echo "PASSED: Output options test"

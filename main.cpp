@@ -159,18 +159,24 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                  "Only process files with these extensions\n"
                  "  (comma-separated, e.g. png,jpg). Files inside\n"
                  "  archives are not filtered.")
+      ->allow_extra_args(false)
+      ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
       ->delimiter(',');
   app.add_option("--ext-exclude", request->exclude_extensions,
                  "Skip files with these extensions\n"
                  "  (comma-separated, e.g. xml,jar).")
+      ->allow_extra_args(false)
+      ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
       ->delimiter(',');
 
   app.add_option("-l,--library", request->library_path,
                  "Use library to store and reuse already compressed files.\n"
                  "  Set * will automatically use temporary folder.");
 
-  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif.");
+  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf).");
   app.add_flag("--keep-icc", options->keep_icc_profile, "Do not remove ICC profile.");
+  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG).");
+  app.add_flag("--keep-iptc", options->jpeg.keep_iptc, "Do not remove IPTC metadata (JPEG APP13).");
 
   // JPEG options
   app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,
@@ -183,6 +189,20 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                "Prohibit altering hidden colors of fully transparent pixels.\n"
                "  By default their RGB values may change: invisible, but it\n"
                "  matters for textures that are filtered or premultiplied.");
+
+  app.add_option("--png-keep", options->png.keep_chunks,
+                 "Do not remove these PNG chunks (comma-separated,\n"
+                 "  e.g. pHYs,tEXt).")
+      ->allow_extra_args(false)
+      ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
+      ->delimiter(',')
+      ->check([](const std::string& name) -> std::string {
+        if (name.size() != 4 || !std::all_of(name.begin(), name.end(), [](char c) {
+              return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+            }))
+          return "PNG chunk types are 4 ASCII letters: " + name;
+        return {};
+      });
 
   // ZIP options
   app.add_flag("--zip-deflate", options->zip.force_deflate,
@@ -217,6 +237,10 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
     request->pause = false;
 
   options->png.lossy_transparent = !png_lossless_transparent;
+  // Sorted and unique, so that the cache tag does not depend on how the list was written.
+  auto& chunks = options->png.keep_chunks;
+  std::sort(chunks.begin(), chunks.end());
+  chunks.erase(std::unique(chunks.begin(), chunks.end()), chunks.end());
   if (request->quiet)
     options->verbose = false;
 

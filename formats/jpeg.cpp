@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <csetjmp>  // for mozjpeg error handling
+#include <cstring>
 
 #include <mozjpeg/jpeglib.h>
 
@@ -17,6 +18,17 @@ namespace {
 // One jump buffer per thread: with -p several JPEGs are decoded concurrently and a
 // shared buffer would make one thread longjmp into another thread's stack.
 thread_local jmp_buf setjmp_buffer;
+
+bool StartsWith(const jpeg_saved_marker_ptr marker, const char* prefix, size_t prefix_size) {
+  return marker->data_length >= prefix_size && memcmp(marker->data, prefix, prefix_size) == 0;
+}
+
+// An APP1 segment holding XMP: the main packet or a part of extended XMP.
+bool IsXmpSegment(const jpeg_saved_marker_ptr marker) {
+  static const char kXmp[] = "http://ns.adobe.com/xap/1.0/";              // followed by NUL
+  static const char kExtendedXmp[] = "http://ns.adobe.com/xmp/extension/";  // followed by NUL
+  return StartsWith(marker, kXmp, sizeof(kXmp)) || StartsWith(marker, kExtendedXmp, sizeof(kExtendedXmp));
+}
 
 void mozjpeg_error_handler(j_common_ptr cinfo) {
   (*cinfo->err->output_message)(cinfo);
@@ -63,14 +75,13 @@ void CompressJpeg(const j_decompress_ptr srcinfo, jvirt_barray_ptr* coef_arrays,
   jpeg_write_coefficients(&dstinfo, coef_arrays);
 
   for (auto marker = srcinfo->marker_list; marker; marker = marker->next) {
-    if (marker->marker == JPEG_APP0 + 1 && !keep_exif)
+    // APP1 is always read (Exif orientation warning): Exif and XMP segments are written back when kept.
+    if (marker->marker == JPEG_APP0 + 1 && !keep_exif && !(GetOptions().keep_xmp && IsXmpSegment(marker)))
       continue;
     // APP2 is always read (to detect MPF) but only written back when ICC profiles / all metadata are kept.
     if (marker->marker == JPEG_APP0 + 2 && !keep_app2)
       continue;
-    {
-      jpeg_write_marker(&dstinfo, marker->marker, marker->data, marker->data_length);
-    }
+    jpeg_write_marker(&dstinfo, marker->marker, marker->data, marker->data_length);
   }
 
   /* Finish compression and release memory */
@@ -109,6 +120,9 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
       jpeg_save_markers(&srcinfo, JPEG_APP0 + i, 0xFFFF);
     // Save comments.
     jpeg_save_markers(&srcinfo, JPEG_COM, 0xFFFF);
+  } else if (GetOptions().jpeg.keep_iptc) {
+    // IPTC lives in APP13 ("Photoshop 3.0"); every saved marker that CompressJpeg does not filter is written back.
+    jpeg_save_markers(&srcinfo, JPEG_APP0 + 13, 0xFFFF);
   }
 
   jpeg_read_header(&srcinfo, true);

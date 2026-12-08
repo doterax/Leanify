@@ -112,7 +112,9 @@ It is based on [ZIP].
 
 #### JPEG image (.jpeg, .jpg, .jpe, .jif, .jfif, .jfi, .thm)
 
-Remove all application markers (e.g. `Exif` (use `--keep-exif` to keep it), `ICC profile`, `XMP`) and comments.
+Remove all application markers (e.g. `Exif`, `ICC profile`, `XMP`, `IPTC`) and comments. Keep them with
+`--keep-exif` (all APP1 segments, which includes XMP), `--keep-icc`, `--keep-xmp`, `--keep-iptc`, or `--jpeg-keep-all`
+for every marker and comment.
 
 Optimize with `mozjpeg`.
 
@@ -161,6 +163,8 @@ Remove all ancillary chunks except for:
 * `tRNS`: transparent information
 * `fdAT`, `fcTL`, `acTL`: These chunks are used by `APNG`
 * `npTc`: Android 9Patch images (*.9.png)
+* `iCCP` with `--keep-icc`, `eXIf` with `--keep-exif`, the XMP `iTXt` chunk with `--keep-xmp`
+* any chunk listed with `--png-keep`, e.g. `--png-keep pHYs` to keep the physical pixel size (DPI)
 
 Optimize with `ZopfliPNG`.
 
@@ -264,8 +268,10 @@ Usage: leanify [options] paths
                                   inside archives are not filtered.
   --ext-exclude <list>          Skip files with these extensions
                                   (comma-separated, e.g. xml,jar).
-  --keep-exif                   Do not remove Exif.
+  --keep-exif                   Do not remove Exif (JPEG APP1, PNG eXIf).
   --keep-icc                    Do not remove ICC profile.
+  --keep-xmp                    Do not remove XMP metadata (JPEG, PNG).
+  --keep-iptc                   Do not remove IPTC metadata (JPEG APP13).
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
   --png-lossless-transparent    Prohibit altering hidden colors of fully
@@ -273,6 +279,8 @@ Usage: leanify [options] paths
                                   values may change: invisible, but it
                                   matters for textures that are filtered or
                                   premultiplied.
+  --png-keep <list>             Do not remove these PNG chunks
+                                  (comma-separated, e.g. pHYs,tEXt).
   --zip-deflate                 Try deflate even if not compressed originally.
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
