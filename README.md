@@ -150,7 +150,8 @@ Remove `Relocation Table` in executable file, unless it supports ASLR (`DYNAMIC_
 
 Remove undocumented `Rich Header`.
 
-Overlap `PE Header` and `DOS Header`.
+Overlap `PE Header` and `DOS Header`, unless the header area holds other data (packers such as UPX, bound imports):
+then the headers stay as they are.
 
 Signed files (Authenticode), files with data appended after the last section (installers, self-extracting archives)
 and malformed files are left untouched.

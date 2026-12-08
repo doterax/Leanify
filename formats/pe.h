@@ -156,6 +156,13 @@ class Pe : public Format {
   // in-place rewrite below would read or write out of bounds, and files whose layout it cannot preserve (Authenticode
   // signature, data appended after the last section).
   bool IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header) const;
+  // Offset of the first section's raw data (the end of the header area), at most SizeOfHeaders and the file size.
+  uint32_t FirstSectionOffset(const ImageFileHeader* image_file_header,
+                              const ImageOptionalHeader* optional_header) const;
+  // Whether anything besides the headers (which end at |headers_end|) lives in the header area, or the file is packed
+  // by UPX, so that the headers must stay where they are. Read-only.
+  bool HeaderAreaHoldsOtherData(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header,
+                                size_t headers_end) const;
   bool IsResourceDirectoryValid(const uint8_t* rsrc, uint32_t rsrc_size, uint32_t dir_offset, int depth) const;
 
   // decrease RVA inside rsrc section

@@ -47,6 +47,10 @@
 + Animated PNGs (APNG) are no longer garbled: the colour type, bit depth and palette that the other frames depend on
   are kept. Fixes https://github.com/JayXon/Leanify/issues/63.
 
++ UPX-packed and other PE files with data in the header area keep their headers: UPX executables built with MSVC
+  no longer fail with "R6002 floating point support not loaded", and `upx -d` can still unpack them.
+  Fixes https://github.com/JayXon/Leanify/issues/59.
+
 + New `-o <file>`: write the result to another file and leave the input unchanged (one input file only).
   Fixes https://github.com/JayXon/Leanify/issues/43.
 

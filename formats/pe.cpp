@@ -68,11 +68,26 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
   if (total_header_size < min_header_size)
     total_header_size = min_header_size;
 
+  // Moving the PE header and zeroing the rest of the header area is only safe when that area holds nothing else.
+  // Packers keep data there (UPX: its "UPX!" block, needed to unpack), old linkers the bound import table, and UPX's
+  // unpacking stub patches section flags in the in-memory headers at an offset fixed when the file was packed: with
+  // the header moved, the flags stay writable and the MSVC runtime fails with R6002.
+  const bool keep_headers = HeaderAreaHoldsOtherData(l.image_file_header, l.optional_header, total_header_size);
+  const size_t header_end = total_header_size;
+
   const uint32_t new_pe_header_offset = 0x10;
 
-  // if original file's PE header is not overlapped with DOS header
-  // then we can overlap it to save some space
-  if (pe_header_offset >= 0x40) {
+  if (keep_headers) {
+    VerbosePrint("PE header area holds other data (e.g. a packer), headers kept in place.");
+    if (size_leanified) {
+      memmove(fp_ - size_leanified, fp_, FirstSectionOffset(l.image_file_header, l.optional_header));
+      l.image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ - size_leanified + pe_header_offset + 4);
+      l.optional_header =
+          reinterpret_cast<ImageOptionalHeader*>((char*)l.image_file_header + sizeof(ImageFileHeader));
+    }
+  } else if (pe_header_offset >= 0x40) {
+    // if original file's PE header is not overlapped with DOS header
+    // then we can overlap it to save some space
     total_header_size -= pe_header_offset - new_pe_header_offset;
     memcpy(fp_ - size_leanified, header_magic, sizeof(header_magic));
     memset(fp_ - size_leanified + sizeof(header_magic), 0, new_pe_header_offset - sizeof(header_magic));
@@ -170,7 +185,11 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
   l.header_size_leanified = 0;
 
   // if header size is reduced after aligned
-  if (l.header_size_aligned < correct_size_of_headers) {
+  if (keep_headers) {
+    l.header_size_aligned = correct_size_of_headers;
+    // Clear the section header freed by removing the relocation section, if any.
+    memset(fp_ - size_leanified + total_header_size, 0, header_end - total_header_size);
+  } else if (l.header_size_aligned < correct_size_of_headers) {
     l.header_size_leanified = l.pe_size_leanified = correct_size_of_headers - l.header_size_aligned;
     l.optional_header->SizeOfHeaders = l.header_size_aligned;
   } else if (total_header_size <= correct_size_of_headers) {
@@ -179,7 +198,7 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
 
   // fill the rest of the headers with 0
   // only if PE Header offset has changed
-  if (pe_header_offset >= 0x40) {
+  if (!keep_headers && pe_header_offset >= 0x40) {
     memset(fp_ - size_leanified + total_header_size, 0, l.header_size_aligned - total_header_size);
   }
 
@@ -495,6 +514,31 @@ bool Pe::IsResourceDirectoryValid(const uint8_t* rsrc, uint32_t rsrc_size, uint3
     }
   }
   return true;
+}
+
+uint32_t Pe::FirstSectionOffset(const ImageFileHeader* image_file_header,
+                                const ImageOptionalHeader* optional_header) const {
+  const auto* section_table = reinterpret_cast<const ImageSectionHeader*>(
+      reinterpret_cast<const uint8_t*>(optional_header) + image_file_header->SizeOfOptionalHeader);
+  uint32_t first = optional_header->SizeOfHeaders;
+  for (int i = 0; i < image_file_header->NumberOfSections; i++) {
+    if (section_table[i].SizeOfRawData && section_table[i].PointerToRawData < first)
+      first = section_table[i].PointerToRawData;
+  }
+  return static_cast<uint32_t>(std::min<size_t>(first, size_));
+}
+
+bool Pe::HeaderAreaHoldsOtherData(const ImageFileHeader* image_file_header,
+                                  const ImageOptionalHeader* optional_header, size_t headers_end) const {
+  const auto* section_table = reinterpret_cast<const ImageSectionHeader*>(
+      reinterpret_cast<const uint8_t*>(optional_header) + image_file_header->SizeOfOptionalHeader);
+  for (int i = 0; i < image_file_header->NumberOfSections; i++) {
+    if (memcmp(section_table[i].Name, "UPX", 3) == 0)
+      return true;
+  }
+  const uint32_t first_section = FirstSectionOffset(image_file_header, optional_header);
+  return first_section > headers_end &&
+         std::any_of(fp_ + headers_end, fp_ + first_section, [](uint8_t b) { return b != 0; });
 }
 
 bool Pe::IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header) const {
