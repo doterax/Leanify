@@ -19,10 +19,9 @@
 // once per object and the object is then discarded; formats may leave fp_ and size_ pointing anywhere.
 //
 // Malformed input: a format validates what it is about to rewrite before writing, and when that fails it passes the
-// data through unchanged with Format::Leanify. Some formats still notice corruption only once writing has begun (a
-// PNG chunk running past the end of the file, a ZIP entry larger than the archive, an RDB entry outside the file);
-// they then copy the rest unchanged, so the result is valid bytes, but it is not the original: what was already
-// rewritten stays rewritten.
+// data through unchanged with Format::Leanify. Png and Rdb still notice some corruption only once writing has begun
+// (a PNG chunk running past the end of the file, an RDB entry outside the file); they then copy the rest unchanged,
+// so the result is valid bytes, but it is not the original: what was already rewritten stays rewritten.
 //
 // Formats normally recurse through LeanifyFile(..., depth_ + 1), which detects the embedded format and stops at
 // max_depth. A format may construct another one directly only for data at its own depth (Dwf is a Zip; a data URI's
