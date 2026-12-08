@@ -216,7 +216,7 @@ LeanifyResult LeanifyBuffer(std::vector<uint8_t>& data, const std::filesystem::p
   DecompressBudgetScope budget(original_size);
   const std::string tag = GetOptions().CacheTag(file_path);
   auto entry = Library::GetEntry(data.data(), original_size, tag.c_str());
-  if (entry && entry->isExists()) {
+  if (entry && entry->Exists()) {
     size_t loaded = entry->Load(data.data(), original_size);
     if (loaded)
       return { loaded, true };

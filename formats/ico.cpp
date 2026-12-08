@@ -30,6 +30,45 @@ PACK(struct IconDirEntry {
 
 }  // namespace
 
+namespace {
+
+// Converts a 256x256 32-bit BI_RGB icon image (a DIB without file header, |size| bytes) to an optimized PNG.
+// Returns an empty vector when the image is not of that kind or the conversion fails.
+vector<uint8_t> TryConvertBmpToPng(const uint8_t* data, size_t size) {
+  if (size < sizeof(Bmp::BITMAPINFOHEADER))
+    return {};
+  auto dib = reinterpret_cast<const Bmp::BITMAPINFOHEADER*>(data);
+  if (!(dib->biSize >= 40 && dib->biWidth == 256 && dib->biHeight == 512 &&  // DIB in ICO always has double height
+        dib->biPlanes == 1 && dib->biBitCount == 32 &&                       // only support RGBA for now
+        dib->biCompression == 0 &&                                           // BI_RGB aka no compression
+        static_cast<uint64_t>(dib->biSize) + std::max(dib->biSizeImage, 256 * 256 * 4U) <= size &&
+        (dib->biSizeImage == 0 || dib->biSizeImage >= 256 * 256 * 4U) && dib->biClrUsed == 0))
+    return {};
+
+  VerbosePrint("Converting 256x256 BMP to PNG...");
+  // BMP stores ARGB in little endian, so it's actually BGRA, convert it to normal RGBA
+  // It also stores the pixels upside down for some reason, so reverse it.
+  const uint8_t* bmp_row = data + dib->biSize + 256 * 256 * 4;
+  vector<uint8_t> raw(256 * 256 * 4), png;
+  // TODO: detect 0RGB and convert it to RGBA using mask
+  for (size_t j = 0; j < 256; j++) {
+    bmp_row -= 256 * 4;
+    for (size_t k = 0; k < 256; k++) {
+      raw[(j * 256 + k) * 4 + 0] = bmp_row[k * 4 + 2];
+      raw[(j * 256 + k) * 4 + 1] = bmp_row[k * 4 + 1];
+      raw[(j * 256 + k) * 4 + 2] = bmp_row[k * 4 + 0];
+      raw[(j * 256 + k) * 4 + 3] = bmp_row[k * 4 + 3];
+    }
+  }
+  if (lodepng::encode(png, raw, 256, 256) != 0)
+    return {};
+  // Optimize the new PNG
+  png.resize(Png(png).Leanify());
+  return png;
+}
+
+}  // namespace
+
 size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
   if (size_ < 6)
     return Format::Leanify(size_leanified);
@@ -87,38 +126,12 @@ size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     // Convert 256x256 BMP to PNG if possible
-    if (entries[i].bWidth == 0 && entries[i].bHeight == 0 && entries[i].dwBytesInRes >= sizeof(Bmp::BITMAPINFOHEADER)) {
-      auto dib = reinterpret_cast<Bmp::BITMAPINFOHEADER*>(fp_ + old_offset);
-      if (dib->biSize >= 40 && dib->biWidth == 256 && dib->biHeight == 512 &&  // DIB in ICO always has double height
-          dib->biPlanes == 1 && dib->biBitCount == 32 &&                       // only support RGBA for now
-          dib->biCompression == 0 &&                                           // BI_RGB aka no compression
-          static_cast<uint64_t>(dib->biSize) + std::max(dib->biSizeImage, 256 * 256 * 4U) <=
-              entries[i].dwBytesInRes &&
-          (dib->biSizeImage == 0 || dib->biSizeImage >= 256 * 256 * 4U) && dib->biClrUsed == 0) {
-        VerbosePrint("Converting 256x256 BMP to PNG...");
-        // BMP stores ARGB in little endian, so it's actually BGRA, convert it to normal RGBA
-        // It also stores the pixels upside down for some reason, so reverse it.
-        uint8_t* bmp_row = fp_ + old_offset + dib->biSize + 256 * 256 * 4;
-        vector<uint8_t> raw(256 * 256 * 4), png;
-        // TODO: detect 0RGB and convert it to RGBA using mask
-        for (size_t j = 0; j < 256; j++) {
-          bmp_row -= 256 * 4;
-          for (size_t k = 0; k < 256; k++) {
-            raw[(j * 256 + k) * 4 + 0] = bmp_row[k * 4 + 2];
-            raw[(j * 256 + k) * 4 + 1] = bmp_row[k * 4 + 1];
-            raw[(j * 256 + k) * 4 + 2] = bmp_row[k * 4 + 0];
-            raw[(j * 256 + k) * 4 + 3] = bmp_row[k * 4 + 3];
-          }
-        }
-        if (lodepng::encode(png, raw, 256, 256) == 0) {
-          // Optimize the new PNG
-          size_t png_size = Png(png).Leanify();
-          if (png_size < entries[i].dwBytesInRes) {
-            entries[i].dwBytesInRes = png_size;
-            memcpy(fp_ + entries[i].dwImageOffset - size_leanified, png.data(), png_size);
-            continue;
-          }
-        }
+    if (entries[i].bWidth == 0 && entries[i].bHeight == 0) {
+      std::vector<uint8_t> png = TryConvertBmpToPng(fp_ + old_offset, entries[i].dwBytesInRes);
+      if (!png.empty() && png.size() < entries[i].dwBytesInRes) {
+        entries[i].dwBytesInRes = static_cast<uint32_t>(png.size());
+        memcpy(fp_ + entries[i].dwImageOffset - size_leanified, png.data(), png.size());
+        continue;
       }
     }
     memmove(fp_ + entries[i].dwImageOffset - size_leanified, fp_ + old_offset, entries[i].dwBytesInRes);

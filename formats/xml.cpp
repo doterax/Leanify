@@ -385,9 +385,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
         if ((strcmp(attr.name(), "href") == 0 || strcmp(attr.name(), "xlink:href") == 0) &&
             value.size() > kDataURIMagic.size() &&
             memcmp(value.data(), kDataURIMagic.data(), kDataURIMagic.size()) == 0) {
-          DataURI data_uri(&value[0], value.size(), depth_);
-          data_uri.SetSingleMode(true);
-          size_t new_size = data_uri.Leanify();
+          size_t new_size = DataURI(&value[0], value.size(), depth_, /*single_mode=*/true).Leanify();
           value.resize(new_size);
         }
 
