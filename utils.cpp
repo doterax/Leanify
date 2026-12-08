@@ -1,39 +1,50 @@
 #include "utils.h"
 
-#ifdef _WIN32
-#include <Windows.h>  // WideCharToMultiByte
-#else
-#include <iconv.h>  // convert UTF16 to UTF8 on non Windows
-#include <cstdio>
-#endif
+#include "bytes.h"
 
 using std::string;
 
-// convert UNICODE string aka UTF16 string
-// to multi byte string aka UTF8 string
-void UTF16toMBS(const wchar_t* u, size_t srclen, char* mbs, size_t dstlen) {
-  if (dstlen == 0)
-    return;
-  // Leave room for the terminator.
-  size_t room = dstlen - 1;
-#ifdef _WIN32
-  int written = WideCharToMultiByte(CP_ACP, 0, u, static_cast<int>(srclen / 2), mbs, static_cast<int>(room), nullptr,
-                                    nullptr);
-  mbs[written > 0 ? written : 0] = 0;
-#else
-  char* out = mbs;
-  // The data is little-endian; plain "UTF-16" without a BOM would be read as big-endian.
-  iconv_t conv = iconv_open("UTF-8", "UTF-16LE");
-  if (conv == (iconv_t)-1) {
-    perror("iconv_open");
+namespace {
+
+void AppendUtf8(uint32_t c, string* out) {
+  if (c < 0x80) {
+    *out += static_cast<char>(c);
+  } else if (c < 0x800) {
+    *out += static_cast<char>(0xC0 | (c >> 6));
+    *out += static_cast<char>(0x80 | (c & 0x3F));
+  } else if (c < 0x10000) {
+    *out += static_cast<char>(0xE0 | (c >> 12));
+    *out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+    *out += static_cast<char>(0x80 | (c & 0x3F));
   } else {
-    char* in = reinterpret_cast<char*>(const_cast<wchar_t*>(u));
-    // A partial result (E2BIG when the name is truncated) is still usable.
-    iconv(conv, &in, &srclen, &out, &room);
-    iconv_close(conv);
+    *out += static_cast<char>(0xF0 | (c >> 18));
+    *out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+    *out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+    *out += static_cast<char>(0x80 | (c & 0x3F));
   }
-  *out = 0;
-#endif  // _WIN32
+}
+
+}  // namespace
+
+string Utf16LeToUtf8(const uint8_t* data, size_t size) {
+  string out;
+  const size_t units = size / 2;
+  for (size_t i = 0; i < units; i++) {
+    uint32_t c = ReadLE16(data + 2 * i);
+    if (c == 0)
+      break;
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < units) {
+      const uint32_t low = ReadLE16(data + 2 * (i + 1));
+      if (low >= 0xDC00 && low <= 0xDFFF) {
+        c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
+        i++;
+      }
+    }
+    if (c >= 0xD800 && c <= 0xDFFF)
+      c = 0xFFFD;  // unpaired surrogate
+    AppendUtf8(c, &out);
+  }
+  return out;
 }
 
 // Shrink consecutive space, newline and tab in the given string to one space

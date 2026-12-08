@@ -420,9 +420,7 @@ void Pe::TraverseRSRC(ImageResourceDirectory* res_dir, string name /*= ""*/, con
     if (entry[i].NameIsString) {
       // the name string has a 2 byte size preceding the UNICODE string
       uint16_t len = ReadLE16(rsrc_ + entry[i].NameOffset);
-      char mbs[256] = { 0 };
-      UTF16toMBS((wchar_t*)(rsrc_ + entry[i].NameOffset + 2), len * 2, mbs, sizeof(mbs));
-      new_name = name + mbs;
+      new_name = name + Utf16LeToUtf8(rsrc_ + entry[i].NameOffset + 2, len * 2);
     } else if (name.empty() && entry[i].Name < sizeof(resource_types) / sizeof(string) &&
                !resource_types[entry[i].Name].empty()) {
       // use Predefined Resource Types string instead of an ID

@@ -37,9 +37,7 @@ ifeq ($(SYSTEM), Linux)
     LDFLAGS += -lstdc++fs
 endif
 
-ifeq ($(SYSTEM), Darwin)
-    LDLIBS  += -liconv
-else ifeq ($(SYSTEM), Linux)
+ifeq ($(SYSTEM), Linux)
     # -s is "obsolete" on mac, not supported by lld on Windows
     LDFLAGS += -s -static
 endif

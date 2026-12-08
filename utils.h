@@ -11,9 +11,9 @@
 #define PACK(...) __VA_ARGS__ __attribute__((__packed__))
 #endif
 
-// Convert |srclen| bytes of UTF-16LE text to a NUL-terminated multi byte string in |mbs| (|dstlen| bytes including the
-// terminator). The result is truncated if it does not fit.
-void UTF16toMBS(const wchar_t* u, size_t srclen, char* mbs, size_t dstlen);
+// Decodes |size| bytes of UTF-16LE text (names stored in files) as UTF-8, the encoding of every string Leanify prints
+// or passes around. Stops at a NUL; unpaired surrogates become U+FFFD.
+std::string Utf16LeToUtf8(const uint8_t* data, size_t size);
 
 std::string ShrinkSpace(const char* value);
 

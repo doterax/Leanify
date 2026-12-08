@@ -50,7 +50,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
 
   for (uint32_t i = 0; i < file_num; i++) {
     // index
-    wchar_t* file_name = (wchar_t*)p_index;
+    const uint8_t* file_name = p_index;
 
     // note that on Linux wchar_t is 4 bytes instead of 2
     // so I can't use wcslen
@@ -87,12 +87,11 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
 
     if (CanRecurse()) {
       // output filename
-      char mbs[256] = { 0 };
-      UTF16toMBS(file_name, p_index - reinterpret_cast<uint8_t*>(file_name), mbs, sizeof(mbs));
-      PrintFileName(mbs, depth_ + 1);
+      const std::string name = Utf16LeToUtf8(file_name, p_index - file_name);
+      PrintFileName(name, depth_ + 1);
 
       // Leanify inner file
-      size_t new_size = LeanifyFile(p_read, (size_t)file_size, rdb_size_leanified + size_leanified, mbs, depth_ + 1);
+      size_t new_size = LeanifyFile(p_read, (size_t)file_size, rdb_size_leanified + size_leanified, name, depth_ + 1);
       if (new_size != file_size) {
         // update the size in index
         WriteLE64(p_index + 8, new_size);
