@@ -36,7 +36,7 @@ void HashHex(const uint8_t* data, size_t size, char* hex) {
 
 // --- LibraryEntry implementation ---
 
-LibraryEntry::LibraryEntry(std::string path) : _path(std::move(path)) {}
+LibraryEntry::LibraryEntry(std::filesystem::path path) : _path(std::move(path)) {}
 
 bool LibraryEntry::isExists() const {
   return std::filesystem::exists(_path);
@@ -85,24 +85,26 @@ size_t LibraryEntry::Load(void* data, size_t dataSize) const {
 
 class DirectoryStorage {
  private:
-  std::string _pathToDirectory;
+  std::filesystem::path _directory;
+  std::string _name;  // _directory as UTF-8, for messages
 
   LibraryEntry CreateEntry(const std::string& hash) {
     auto firstTwo = std::string(hash, 0, 2);
-    auto directory = std::filesystem::path(_pathToDirectory) / firstTwo;
+    auto directory = _directory / firstTwo;
     std::filesystem::create_directories(directory);
-    auto fullPath = directory / hash;
-    return LibraryEntry(fullPath.string());
+    return LibraryEntry(directory / hash);
   }
 
  public:
-  explicit DirectoryStorage(const std::string& pathToDirectory) : _pathToDirectory(pathToDirectory) {
-    if (_pathToDirectory == "*") {
-      _pathToDirectory = (std::filesystem::temp_directory_path() / "leanify_library").string();
-    }
-    std::filesystem::create_directories(_pathToDirectory);
-    if (!std::filesystem::is_directory(_pathToDirectory))
-      throw std::runtime_error("Library directory does not exist: " + _pathToDirectory);
+  explicit DirectoryStorage(const std::string& pathToDirectory) {
+    if (pathToDirectory == "*")
+      _directory = std::filesystem::temp_directory_path() / "leanify_library";
+    else
+      _directory = PathFromUtf8(pathToDirectory);
+    _name = PathToUtf8(_directory);
+    std::filesystem::create_directories(_directory);
+    if (!std::filesystem::is_directory(_directory))
+      throw std::runtime_error("Library directory does not exist: " + _name);
   }
 
   LibraryEntry GetEntry(void* data, size_t dataSize, const char* tag) {
@@ -136,7 +138,7 @@ class DirectoryStorage {
   }
 
   const std::string& GetStorageName() const {
-    return _pathToDirectory;
+    return _name;
   }
 };
 

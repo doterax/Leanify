@@ -111,7 +111,7 @@ std::string BuildSize(size_t size) {
 // produced with other options (or by another version) would be reused.
 std::string BuildLibraryTag(const std::filesystem::path& file_path) {
   // Formats are partly chosen by file extension (HTML/JS/CSS, JSON, VCF, MIME).
-  std::string ext = file_path.extension().string();
+  std::string ext = PathToUtf8(file_path.extension());
   for (auto& c : ext)
     c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
 
@@ -129,7 +129,7 @@ std::string BuildLibraryTag(const std::filesystem::path& file_path) {
 }
 
 int ProcessFile(const std::filesystem::path& file_path) {
-  std::string filename = file_path.string();
+  std::string filename = PathToUtf8(file_path);
 
   try {
 
@@ -298,6 +298,18 @@ int main(int argc, char** argv) {
   app.add_option("paths", paths, "File or directory paths to process")
       ->required();
 
+#ifdef _WIN32
+  // Take the arguments from the wide command line as UTF-8: the narrow argv is in the ANSI code page and loses every
+  // character outside it, and the MinGW runtime may already have expanded wildcards in it, so its argc would not match
+  // the wide command line. Patterns are expanded by CollectFiles instead.
+  std::vector<std::string> utf8_args = CLI::detail::compute_win32_argv();
+  std::vector<char*> utf8_argv;
+  for (auto& arg : utf8_args)
+    utf8_argv.push_back(arg.data());
+  utf8_argv.push_back(nullptr);
+  argc = static_cast<int>(utf8_args.size());
+  argv = utf8_argv.data();
+#endif  // _WIN32
   CLI11_PARSE(app, argc, argv);
 
 #ifdef _WIN32
@@ -343,13 +355,14 @@ int main(int argc, char** argv) {
   std::vector<std::filesystem::path> work_items;
   for (const auto& path : paths) {
     bool path_ok = true;
-    auto files = CollectFiles(std::filesystem::path(path), &path_ok);
+    auto files = CollectFiles(PathFromUtf8(path), &path_ok);
     if (!path_ok)
       error_count++;
     work_items.insert(work_items.end(),
                       std::make_move_iterator(files.begin()),
                       std::make_move_iterator(files.end()));
   }
+  RemoveDuplicateFiles(&work_items);
 
   // Phase 2: Create tasks and execute
   tf::Taskflow taskflow;
