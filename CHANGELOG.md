@@ -28,6 +28,16 @@
 
 + Warnings and verbose output from parallel workers (`-p`) no longer interleave within a line.
 
++ More fixes for malformed or unusual input: a ZIP entry reaching into the central directory no longer crashes;
+  concatenated tar archives (`cat a.tar b.tar`) keep the second archive; RDB keeps data after the last listed file;
+  SWF colour-mapped lossless bitmaps are recompressed and DefineBitsJPEG4 keeps its DeblockParam; an LZMA SWF can no
+  longer claim a huge decompressed size; PE files with overlapping sections are left unchanged.
+
++ SVG: `x`/`y` on `tspan` are kept (multi-line text), defaults are kept when an ancestor's `style` or a style sheet
+  sets the property, and empty masks, patterns and other elements are kept when something refers to them.
+
++ Non-ASCII names of embedded files (RDB entries, PE resources) are shown correctly on Windows; no iconv dependency.
+
 + Exit code is non-zero when a file cannot be read or written or a path does not exist.
 
 + Paths: wildcard patterns (`*`, `?`, `[...]`, `**`) work on every platform, also when quoted; non-ASCII paths
