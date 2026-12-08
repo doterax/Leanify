@@ -7,6 +7,7 @@
 #include <zopflipng/lodepng/lodepng.h>
 #include <zopflipng/zopflipng_lib.h>
 
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
@@ -41,7 +42,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     // 12 = length: 4 + type: 4 + crc: 4
     // (in 64 bits, a length close to 2^32 must not wrap around)
     const size_t remaining = fp_ + size_ - p_read;
-    uint64_t chunk_length = remaining >= 12 ? static_cast<uint64_t>(BSWAP32(*(uint32_t*)p_read)) + 12 : UINT64_MAX;
+    uint64_t chunk_length = remaining >= 12 ? static_cast<uint64_t>(ReadBE32(p_read)) + 12 : UINT64_MAX;
 
     // detect truncated file (including a file that ends without IEND)
     if (chunk_length > remaining) {
@@ -53,7 +54,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     // read chunk type
-    chunk_type = *(uint32_t*)(p_read + 4);
+    chunk_type = ReadLE32(p_read + 4);
 
     if (chunk_type == 0x54414449) {
       // save IDAT chunk address
@@ -148,11 +149,11 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     // sometimes the strategy chosen by ZopfliPNG is worse than original
     // then try to recompress IDAT chunk using only Zopfli
     VerbosePrint("ZopfliPNG failed to reduce size, try Zopfli only.");
-    uint32_t idat_length = BSWAP32(*(uint32_t*)idat_addr);
+    uint32_t idat_length = ReadBE32(idat_addr);
     uint32_t new_idat_length = ZlibRecompress(idat_addr + 8, idat_length);
     if (idat_length != new_idat_length) {
-      *(uint32_t*)idat_addr = BSWAP32(new_idat_length);
-      *(uint32_t*)(idat_addr + new_idat_length + 8) = BSWAP32(lodepng_crc32(idat_addr + 4, new_idat_length + 4));
+      WriteBE32(idat_addr, new_idat_length);
+      WriteBE32(idat_addr + new_idat_length + 8, lodepng_crc32(idat_addr + 4, new_idat_length + 4));
       uint8_t* idat_end = idat_addr + idat_length + 12;
       memmove(idat_addr + new_idat_length + 12, idat_end, fp_ + size_ - idat_end);
       size_ -= idat_length - new_idat_length;

@@ -6,6 +6,7 @@
 
 #include <mozjpeg/jpeglib.h>
 
+#include "../bytes.h"
 #include "../utils.h"
 #include "../options.h"
 
@@ -141,9 +142,8 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
           big_endian = orientation_tag != end;
         }
         if (orientation_tag != end) {
-          uint16_t orientation = *reinterpret_cast<uint16_t*>(orientation_tag + sizeof(kExifOrientation));
-          if (big_endian)
-            orientation = ((orientation >> 8) | (orientation << 8)) & 0xFFFF;
+          const uint8_t* value = orientation_tag + sizeof(kExifOrientation);
+          uint16_t orientation = big_endian ? ReadBE16(value) : ReadLE16(value);
           // Only show warning if it's not the default upper left.
           if (orientation != 1) {
             std::cout << "Warning: The Exif being removed contains orientation data, result image might have wrong "

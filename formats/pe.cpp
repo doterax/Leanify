@@ -5,6 +5,7 @@
 #include <iostream>
 #include <utility>
 
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
@@ -35,7 +36,7 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
     return Format::Leanify(size_leanified);
   }
 
-  uint32_t pe_header_offset = *(uint32_t*)(fp_ + 0x3C);
+  uint32_t pe_header_offset = ReadLE32(fp_ + 0x3C);
   ImageFileHeader* image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ + pe_header_offset + 4);
   ImageOptionalHeader* optional_header =
       reinterpret_cast<ImageOptionalHeader*>((char*)image_file_header + sizeof(ImageFileHeader));
@@ -45,7 +46,7 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
   // check ImageFileHeader is not out of file range
   // check PE signature: PE00
   // check Section Table is not out of file range
-  if (min_header_size > size_ || *(uint32_t*)(fp_ + pe_header_offset) != 0x00004550 ||
+  if (min_header_size > size_ || ReadLE32(fp_ + pe_header_offset) != 0x00004550 ||
       (total_header_size += image_file_header->SizeOfOptionalHeader +
                             sizeof(ImageSectionHeader) * image_file_header->NumberOfSections) > size_ ||
       (optional_header->Magic != 0x10B && optional_header->Magic != 0x20B) || optional_header->FileAlignment == 0 ||
@@ -81,13 +82,13 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
     image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ - size_leanified + 0x14);
     optional_header = reinterpret_cast<ImageOptionalHeader*>((char*)image_file_header + sizeof(ImageFileHeader));
     // set new PE Header offset
-    *(uint32_t*)(fp_ - size_leanified + 0x3C) = new_pe_header_offset;
+    WriteLE32(fp_ - size_leanified + 0x3C, new_pe_header_offset);
   } else {
     // this file probably already packed with some extreme packer
     VerbosePrint("PE Header already overlaps DOS Header.");
     if (size_leanified) {
       // move entire SizeOfHeaders to make sure nothing was missed
-      memmove(fp_ - size_leanified, fp_, *(uint32_t*)(fp_ + pe_header_offset + 0x54));
+      memmove(fp_ - size_leanified, fp_, ReadLE32(fp_ + pe_header_offset + 0x54));
       image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ - size_leanified + pe_header_offset + 4);
     }
   }
@@ -371,7 +372,7 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
 
   // read NumberOfRvaAndSizes
   // this can work on both PE32 and PE32+
-  uint32_t num_data_dir = *(uint32_t*)((char*)data_directories - 4);
+  uint32_t num_data_dir = ReadLE32(reinterpret_cast<const uint8_t*>(data_directories) - 4);
   if (num_data_dir > 16)
     num_data_dir = 16;
 
@@ -405,7 +406,7 @@ void Pe::TraverseRSRC(ImageResourceDirectory* res_dir, string name /*= ""*/, con
     string new_name;
     if (entry[i].NameIsString) {
       // the name string has a 2 byte size preceding the UNICODE string
-      uint16_t len = *(uint16_t*)(rsrc_ + entry[i].NameOffset);
+      uint16_t len = ReadLE16(rsrc_ + entry[i].NameOffset);
       char mbs[256] = { 0 };
       UTF16toMBS((wchar_t*)(rsrc_ + entry[i].NameOffset + 2), len * 2, mbs, sizeof(mbs));
       new_name = name + mbs;
@@ -425,7 +426,7 @@ void Pe::TraverseRSRC(ImageResourceDirectory* res_dir, string name /*= ""*/, con
       TraverseRSRC(reinterpret_cast<ImageResourceDirectory*>(rsrc_ + entry[i].OffsetToDirectory), new_name + '/',
                    move_size);
     } else {
-      *(uint32_t*)(rsrc_ + entry[i].OffsetToData) -= move_size;
+      WriteLE32(rsrc_ + entry[i].OffsetToData, ReadLE32(rsrc_ + entry[i].OffsetToData) - move_size);
       // remember the address to Leanify resource file later
       rsrc_data_.push_back(
           { reinterpret_cast<ImageResourceDataEntry*>(rsrc_ + entry[i].OffsetToData), &entry[i], new_name });
@@ -488,8 +489,7 @@ bool Pe::IsResourceDirectoryValid(const uint8_t* rsrc, uint32_t rsrc_size, uint3
 bool Pe::IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header) const {
   const bool pe32 = optional_header->Magic == 0x10B;
   const uint32_t data_directories_offset = pe32 ? 0x60 : 0x70;
-  const uint32_t num_data_dir = *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(optional_header) +
-                                                                  data_directories_offset - 4);
+  const uint32_t num_data_dir = ReadLE32(reinterpret_cast<const uint8_t*>(optional_header) + data_directories_offset - 4);
   // Leanify() uses directory 1 (import), 2 (resource), 4 (security) and 5 (base relocation).
   if (num_data_dir < 6 ||
       data_directories_offset + 6 * sizeof(ImageDataDirectory) > image_file_header->SizeOfOptionalHeader) {

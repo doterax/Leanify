@@ -6,6 +6,7 @@
 
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../bytes.h"
 #include "../utils.h"
 #include "bmp.h"
 #include "png.h"
@@ -36,7 +37,7 @@ size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
     return Format::Leanify(size_leanified);
 
   // number of images inside ico file
-  const uint16_t num_of_img = *(uint16_t*)(fp_ + 4);
+  const uint16_t num_of_img = ReadLE16(fp_ + 4);
 
   // corrupt file: no image or file size too small
   if (num_of_img == 0 || 6 + num_of_img * sizeof(IconDirEntry) >= size_) {
@@ -130,7 +131,7 @@ size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
   // write headers if moved
   if (size_leanified) {
     memcpy(fp_, header_magic, sizeof(header_magic));
-    *(uint16_t*)(fp_ + 4) = num_of_img;
+    WriteLE16(fp_ + 4, num_of_img);
   }
   // write new entries
   memcpy(fp_ + 6, entries.data(), entries.size() * sizeof(IconDirEntry));

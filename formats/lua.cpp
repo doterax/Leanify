@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "../bytes.h"
+
 const uint8_t Lua::header_magic[] = { 0x1B, 0x4C, 0x75, 0x61 };
 
 namespace {
@@ -125,24 +127,24 @@ void Lua::FunctionParser() {
   uint8_t* oldp;
 
   // Function header
-  i = *(uint32_t*)p_read_;
+  i = ReadLE32(p_read_);
   p_read_ += i + 4;
 
   // remove Source name, Line defined and last line defined
   memset(p_write_, 0, 12);
-  *(uint32_t*)(p_write_ + 12) = *(uint32_t*)(p_read_ + 8);
+  WriteLE32(p_write_ + 12, ReadLE32(p_read_ + 8));
   p_write_ += 0x10;
   p_read_ += 0xC;
 
   // Instruction list
-  i = *(uint32_t*)p_read_ * 4 + 4;
+  i = ReadLE32(p_read_) * 4 + 4;
   memmove(p_write_, p_read_, i);
   p_write_ += i;
   p_read_ += i;
 
   oldp = p_read_;
   // Constant list
-  i = *(uint32_t*)p_read_;
+  i = ReadLE32(p_read_);
   p_read_ += 4;
   while (i--) {
     switch (*p_read_++) {
@@ -156,12 +158,12 @@ void Lua::FunctionParser() {
         break;
       // 4=LUA_TSTRING
       case 4:
-        p_read_ += *(uint32_t*)p_read_ + 4;
+        p_read_ += ReadLE32(p_read_) + 4;
     }
   }
 
   // Function prototype list
-  i = *(uint32_t*)p_read_;
+  i = ReadLE32(p_read_);
   p_read_ += 4;
 
   memmove(p_write_, oldp, p_read_ - oldp);
@@ -174,17 +176,17 @@ void Lua::FunctionParser() {
   p_read_ += *((uint32_t*)p_read_) * 4 + 4;
 
   // Local list (optional debug data)
-  i = *(uint32_t*)p_read_;
+  i = ReadLE32(p_read_);
   p_read_ += 4;
   while (i--) {
-    p_read_ += *(uint32_t*)p_read_ + 12;
+    p_read_ += ReadLE32(p_read_) + 12;
   }
 
   // Upvalue list (optional debug data)
-  i = *(uint32_t*)p_read_;
+  i = ReadLE32(p_read_);
   p_read_ += 4;
   while (i--) {
-    p_read_ += *(uint32_t*)p_read_ + 4;
+    p_read_ += ReadLE32(p_read_) + 4;
   }
 
   // strip above optional debug data

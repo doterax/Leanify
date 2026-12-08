@@ -260,6 +260,9 @@
     <ClInclude Include="fileio.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="bytes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="options.h">
       <Filter>Header Files</Filter>
     </ClInclude>

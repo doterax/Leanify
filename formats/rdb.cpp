@@ -4,6 +4,7 @@
 #include <cstring>
 #include <iostream>
 
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
@@ -27,16 +28,16 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
   size_t rdb_size_leanified = 0;
 
   // total number of files including directory
-  uint32_t file_num = *(uint32_t*)(p_read + 0x10);
+  uint32_t file_num = ReadLE32(p_read + 0x10);
 
-  uint64_t index_offset = *(uint64_t*)(p_read + 0x14);
+  uint64_t index_offset = ReadLE64(p_read + 0x14);
 
   if (index_offset > size_) {
     cerr << "index offset out of range: " << index_offset << endl;
     return Format::Leanify(size_leanified);
   }
 
-  uint64_t content_offset = index_offset + *(uint64_t*)(p_read + 0x1C);
+  uint64_t content_offset = index_offset + ReadLE64(p_read + 0x1C);
 
   if (content_offset < index_offset || content_offset > size_) {
     cerr << "content offset out of range: " << content_offset << endl;
@@ -57,7 +58,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
     // note that on Linux wchar_t is 4 bytes instead of 2
     // so I can't use wcslen
     // p_index += (wcslen(file_name) + 1) * 2;
-    while (p_index + 2 < fp_ + content_offset && *(uint16_t*)p_index) {
+    while (p_index + 2 < fp_ + content_offset && ReadLE16(p_index)) {
       p_index += 2;
     }
     p_index += 2;
@@ -70,7 +71,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
 
-    uint64_t file_size = *(uint64_t*)(p_index + 8);
+    uint64_t file_size = ReadLE64(p_index + 8);
     if (file_size > static_cast<uint64_t>(remaining_size)) {
       cerr << "file size out of range: " << file_size << endl;
       memmove(p_read - rdb_size_leanified - size_leanified, p_read, remaining_size);
@@ -78,7 +79,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
 
-    *(uint64_t*)p_index -= rdb_size_leanified;
+    WriteLE64(p_index, ReadLE64(p_index) - rdb_size_leanified);
 
     // skip directories
     if (!file_size) {
@@ -96,7 +97,7 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
       size_t new_size = LeanifyFile(p_read, (size_t)file_size, rdb_size_leanified + size_leanified, mbs, depth_ + 1);
       if (new_size != file_size) {
         // update the size in index
-        *(uint64_t*)(p_index + 8) = new_size;
+        WriteLE64(p_index + 8, new_size);
         rdb_size_leanified += (size_t)file_size - new_size;
       }
     } else {

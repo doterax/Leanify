@@ -1,4 +1,5 @@
 #include "library.h"
+#include "bytes.h"
 #include "fileio.h"
 
 #include <algorithm>
@@ -47,9 +48,8 @@ void LibraryEntry::Save(const void* data, size_t dataSize) {
   uint8_t* p = entry.data();
   std::memcpy(p, kEntryMagic, sizeof(kEntryMagic));
   p += sizeof(kEntryMagic);
-  uint64_t size = dataSize;
-  for (int i = 0; i < 8; i++)
-    *p++ = static_cast<uint8_t>(size >> (8 * i));
+  WriteLE64(p, dataSize);
+  p += 8;
   char hex[SHA1_HEX_SIZE];
   HashHex(static_cast<const uint8_t*>(data), dataSize, hex);
   std::memcpy(p, hex, kHashHexSize);
@@ -65,9 +65,7 @@ size_t LibraryEntry::Load(void* data, size_t dataSize) const {
       std::memcmp(content->data(), kEntryMagic, sizeof(kEntryMagic)) != 0)
     return 0;
   const uint8_t* p = content->data() + sizeof(kEntryMagic);
-  uint64_t size = 0;
-  for (int i = 0; i < 8; i++)
-    size |= static_cast<uint64_t>(p[i]) << (8 * i);
+  uint64_t size = ReadLE64(p);
   p += 8;
   // An entry is the result of leanifying exactly this input, so it can never be larger than it.
   if (size == 0 || size > dataSize || size != content->size() - kEntryHeaderSize)

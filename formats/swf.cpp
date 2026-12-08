@@ -12,6 +12,7 @@
 #include <zopfli/zlib_container.h>
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
@@ -28,7 +29,7 @@ namespace {
 
 void UpdateTagLength(uint8_t* tag_content, size_t header_length, size_t new_length) {
   if (header_length == 6)
-    *(uint32_t*)(tag_content - 4) = new_length;
+    WriteLE32(tag_content - 4, static_cast<uint32_t>(new_length));
   else
     *(tag_content - 2) += (new_length & 0x3F) - (*(tag_content - 2) & 0x3F);
 }
@@ -88,7 +89,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
   }
 
   uint8_t* in_buffer = fp_ + 8;
-  uint32_t in_len = *(uint32_t*)(fp_ + 4);
+  uint32_t in_len = ReadLE32(fp_ + 4);
   if (in_len < 9) {
     cerr << "invalid file size in header: " << in_len << endl;
     return Format::Leanify(size_leanified);
@@ -123,7 +124,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     }
     uint8_t* dst_buffer = new uint8_t[in_len];
     // check compressed length
-    if (*(uint32_t*)in_buffer != size_ - 12 - LZMA_PROPS_SIZE ||
+    if (ReadLE32(in_buffer) != size_ - 12 - LZMA_PROPS_SIZE ||
         !LZMADecompress(in_buffer + 4, size_ - 12, dst_buffer, in_len)) {
       cerr << "SWF file corrupted!" << endl;
       delete[] dst_buffer;
@@ -143,13 +144,13 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
   p += 4;                                           // skip FrameRate(2 Byte) + FrameCount(2 Byte) = 4 Byte
   size_t tag_size_leanified = 0;
   while (p + 2 <= in_buffer + in_len) {
-    uint16_t tag_type = *(uint16_t*)p >> 6;
+    uint16_t tag_type = ReadLE16(p) >> 6;
     uint32_t tag_length = *p & 0x3F;
     size_t tag_header_length = 2;
     if (tag_length == 0x3F) {
       if (p + 6 > in_buffer + in_len)
         break;
-      tag_length = *(uint32_t*)(p + 2);
+      tag_length = ReadLE32(p + 2);
       tag_header_length += 4;
     }
 
@@ -193,7 +194,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
           break;
         }
         // copy id
-        *(uint16_t*)(p - tag_size_leanified) = *(uint16_t*)p;
+        WriteLE16(p - tag_size_leanified, ReadLE16(p));
 
         // Leanify embedded image
         size_t new_size = LeanifyFile(p + 2, tag_length - 2, tag_size_leanified, "", depth_ + 1);
@@ -213,9 +214,9 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
           break;
         }
         // copy id
-        *(uint16_t*)(p - tag_size_leanified) = *(uint16_t*)p;
+        WriteLE16(p - tag_size_leanified, ReadLE16(p));
 
-        uint32_t img_size = *(uint32_t*)(p + 2);
+        uint32_t img_size = ReadLE32(p + 2);
         if (img_size > tag_length || header_size + img_size > tag_length) {
           VerbosePrint("SWF tag too short: ", tag_length);
           break;
@@ -223,7 +224,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
 
         // Leanify embedded image
         size_t new_img_size = LeanifyFile(p + header_size, img_size, tag_size_leanified, "", depth_ + 1);
-        *(uint32_t*)(p + 2 - tag_size_leanified) = new_img_size;
+        WriteLE32(p + 2 - tag_size_leanified, static_cast<uint32_t>(new_img_size));
 
         // recompress alpha data
         size_t new_alpha_data_size = ZlibRecompress(p + header_size + img_size, tag_length - img_size - header_size,
@@ -263,7 +264,8 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     memmove(fp_, fp_ + size_leanified, 4);
 
     // decompressed size (including header)
-    *(uint32_t*)(fp_ + 4) = size_ = in_len + 8;
+    size_ = in_len + 8;
+    WriteLE32(fp_ + 4, static_cast<uint32_t>(size_));
 
     memmove(fp_ + 8, fp_ + 8 + size_leanified, in_len);
     return size_;
@@ -279,7 +281,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     if (compression == 'F') {
       memmove(fp_, fp_ + size_leanified, 4);
       size_ = in_len + 8;
-      *(uint32_t*)(fp_ + 4) = static_cast<uint32_t>(size_);
+      WriteLE32(fp_ + 4, static_cast<uint32_t>(size_));
       memmove(fp_ + 8, in_buffer, in_len);
     } else {
       memmove(fp_, fp_ + size_leanified, size_);
@@ -303,10 +305,10 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
       fp_[3] = version;
 
       // decompressed size (including header)
-      *(uint32_t*)(fp_ + 4) = in_len + 8;
+      WriteLE32(fp_ + 4, in_len + 8);
 
       // compressed size: LZMA data + end mark
-      *(uint32_t*)(fp_ + 8) = lzma_data.size() - LZMA_PROPS_SIZE;
+      WriteLE32(fp_ + 8, static_cast<uint32_t>(lzma_data.size() - LZMA_PROPS_SIZE));
 
       memcpy(fp_ + 12, lzma_data.data(), lzma_data.size());
     } else {
@@ -331,7 +333,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
       fp_[3] = version;
 
       // decompressed size (including header)
-      *(uint32_t*)(fp_ + 4) = in_len + 8;
+      WriteLE32(fp_ + 4, in_len + 8);
 
       memcpy(fp_ + 8, out_buffer, new_size);
     } else {

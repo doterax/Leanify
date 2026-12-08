@@ -402,6 +402,7 @@
     <ClInclude Include="formats\zip.h" />
     <ClInclude Include="leanify.h" />
     <ClInclude Include="library.h" />
+    <ClInclude Include="bytes.h" />
     <ClInclude Include="options.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="utils.h" />

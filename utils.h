@@ -10,13 +10,6 @@
 #include "options.h"
 
 
-#ifdef _MSC_VER
-#define BSWAP32(x) _byteswap_ulong(x)
-#elif defined __GNUC__
-#define BSWAP32(x) __builtin_bswap32(x)
-#else
-#define BSWAP32(x) _bswap(x)
-#endif
 
 #ifdef _MSC_VER
 #define PACK(...) __pragma(pack(push, 1)) __VA_ARGS__ __pragma(pack(pop))

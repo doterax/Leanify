@@ -7,6 +7,7 @@
 #include <zopfli/deflate.h>
 #include <zopflipng/lodepng/lodepng.h>
 
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
 #include "../options.h"
@@ -23,17 +24,6 @@ namespace {
 
 constexpr size_t kFixedHeaderSize = 10;
 constexpr size_t kTrailerSize = 8;  // CRC32 + ISIZE
-
-uint32_t ReadLE32(const uint8_t* p) {
-  return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32_t>(p[3]) << 24);
-}
-
-void WriteLE32(uint8_t* p, uint32_t v) {
-  p[0] = static_cast<uint8_t>(v);
-  p[1] = static_cast<uint8_t>(v >> 8);
-  p[2] = static_cast<uint8_t>(v >> 16);
-  p[3] = static_cast<uint8_t>(v >> 24);
-}
 
 }  // namespace
 
