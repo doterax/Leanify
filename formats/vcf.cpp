@@ -1,4 +1,5 @@
 #include "vcf.h"
+#include "in_place_rewriter.h"
 
 #include <algorithm>
 #include <iostream>
@@ -13,50 +14,46 @@ using std::string;
 using std::vector;
 
 size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
-  uint8_t *p_read = fp_, *p_write = fp_ - size_leanified;
+  const string magic = "\nPHOTO;";
+  const vector<string> base64_sign = { "ENCODING=BASE64", "ENCODING=b" };
 
-  while (p_read < fp_ + size_) {
-    const string magic = "\nPHOTO;";
-    uint8_t* photo_magic = std::search(p_read, fp_ + size_, magic.begin(), magic.end()) + 1;
-
-    if (photo_magic >= fp_ + size_) {
-      memmove(p_write, p_read, fp_ + size_ - p_read);
-      p_write += fp_ + size_ - p_read;
+  InPlaceRewriter out(fp_, size_, size_leanified);
+  while (!out.done()) {
+    uint8_t* found = std::search(out.read(), out.end(), magic.begin(), magic.end());
+    if (found == out.end()) {
+      out.CopyRest();
       break;
     }
+    uint8_t* photo_magic = found + 1;  // skip the newline
 
-    uint8_t* line_end = std::find(photo_magic + magic.size(), fp_ + size_, '\n');
-    const vector<string> base64_sign = { "ENCODING=BASE64", "ENCODING=b" };
+    uint8_t* line_end = std::find(photo_magic + magic.size(), out.end(), '\n');
 
     // Check if current line contains any of the |base64_sign|.
     if (!std::any_of(base64_sign.begin(), base64_sign.end(), [&](const string& s) {
           return std::search(photo_magic + magic.size() - 1, line_end, s.begin(), s.end()) < line_end;
         })) {
       // Not base64 encoded, skipping
-      memmove(p_write, p_read, line_end - p_read);
-      p_write += line_end - p_read;
-      p_read = line_end;
+      out.CopyTo(line_end);
       continue;
     }
 
-    uint8_t* start = std::find(photo_magic + magic.size(), line_end, ':') + 1;
-
-    memmove(p_write, p_read, start - p_read);
-    p_write += start - p_read;
-    p_read = start;
-
-    if (p_read > line_end)
+    // The value starts after the ':' that ends the property name and parameters.
+    uint8_t* colon = std::find(photo_magic + magic.size(), line_end, ':');
+    if (colon == line_end) {
+      out.CopyTo(line_end);
       continue;
+    }
+    uint8_t* start = colon + 1;
+    out.CopyTo(start);
 
     // Find the first line that doesn't start with a space or tab.
     // https://tools.ietf.org/html/rfc6350#section-3.2
-    uint8_t* end = std::find(start, fp_ + size_, '\n');
-    while (end + 1 < fp_ + size_ && (end[1] == ' ' || end[1] == '\t')) {
-      end = std::find(end + 1, fp_ + size_, '\n');
+    uint8_t* end = std::find(start, out.end(), '\n');
+    while (end + 1 < out.end() && (end[1] == ' ' || end[1] == '\t')) {
+      end = std::find(end + 1, out.end(), '\n');
     }
-    if (end >= fp_ + size_) {
-      memmove(p_write, p_read, fp_ + size_ - p_read);
-      p_write += fp_ + size_ - p_read;
+    if (end >= out.end()) {
+      out.CopyRest();
       break;
     }
 
@@ -68,11 +65,9 @@ size_t Vcf::Leanify(size_t size_leanified /*= 0*/) {
       VerbosePrint(string(reinterpret_cast<char*>(photo_magic), start + 12 - photo_magic), "... found at offset 0x",
                    std::hex, photo_magic - fp_);
     }
-    size_t new_size = Base64(p_read, end - p_read, depth_).Leanify(p_read - p_write);
-    p_write += new_size;
-    p_read = end;
+    out.Replace(end, [this](uint8_t* p, size_t n, size_t shift) { return Base64(p, n, depth_).Leanify(shift); });
   }
   fp_ -= size_leanified;
-  size_ = p_write - fp_;
+  size_ = out.written();
   return size_;
 }

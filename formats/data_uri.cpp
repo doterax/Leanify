@@ -1,4 +1,5 @@
 #include "data_uri.h"
+#include "in_place_rewriter.h"
 
 #include <algorithm>
 #include <iostream>
@@ -11,43 +12,34 @@
 using std::string;
 
 size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
-  uint8_t *p_read = fp_, *p_write = fp_ - size_leanified;
+  const string magic = "data:image/";
+  const string base64_sign = ";base64,";
+  const string quote = "'\")";
+  const size_t kMaxSearchGap = 64;
 
-  while (p_read < fp_ + size_) {
-    const string magic = "data:image/";
-    uint8_t* data_magic = std::search(p_read, fp_ + size_, magic.begin(), magic.end());
-
-    if (data_magic >= fp_ + size_) {
-      memmove(p_write, p_read, fp_ + size_ - p_read);
-      p_write += fp_ + size_ - p_read;
+  InPlaceRewriter out(fp_, size_, size_leanified);
+  while (!out.done()) {
+    uint8_t* data_magic = std::search(out.read(), out.end(), magic.begin(), magic.end());
+    if (data_magic >= out.end()) {
+      out.CopyRest();
       break;
     }
 
-    const string base64_sign = ";base64,";
-    const size_t kMaxSearchGap = 64;
-    uint8_t* search_end = data_magic + magic.size() + kMaxSearchGap + base64_sign.size();
-    search_end = std::min(search_end, fp_ + size_);
+    uint8_t* search_end = std::min(data_magic + magic.size() + kMaxSearchGap + base64_sign.size(), out.end());
     uint8_t* sign = std::search(data_magic + magic.size(), search_end, base64_sign.begin(), base64_sign.end());
     if (sign == search_end) {
       // Not base64 encoded (e.g. a URL-encoded SVG): copy up to the end of the search window and go on.
-      memmove(p_write, p_read, search_end - p_read);
-      p_write += search_end - p_read;
-      p_read = search_end;
+      out.CopyTo(search_end);
       continue;
     }
     uint8_t* start = sign + base64_sign.size();
+    out.CopyTo(start);
 
-    memmove(p_write, p_read, start - p_read);
-    p_write += start - p_read;
-    p_read = start;
-
-    const string quote = "'\")";
-    uint8_t* end = fp_ + size_;
+    uint8_t* end = out.end();
     if (!single_mode_) {
-      end = std::find_first_of(p_read, fp_ + size_, quote.begin(), quote.end());
-      if (end >= fp_ + size_) {
-        memmove(p_write, p_read, fp_ + size_ - p_read);
-        p_write += fp_ + size_ - p_read;
+      end = std::find_first_of(start, out.end(), quote.begin(), quote.end());
+      if (end >= out.end()) {
+        out.CopyRest();
         break;
       }
     }
@@ -59,11 +51,9 @@ size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
       else
         VerbosePrint(found, "... found at offset 0x", std::hex, data_magic - fp_);
     }
-    size_t new_size = Base64(p_read, end - p_read, depth_).Leanify(p_read - p_write);
-    p_write += new_size;
-    p_read = end;
+    out.Replace(end, [this](uint8_t* p, size_t n, size_t shift) { return Base64(p, n, depth_).Leanify(shift); });
   }
   fp_ -= size_leanified;
-  size_ = p_write - fp_;
+  size_ = out.written();
   return size_;
 }
