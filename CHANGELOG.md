@@ -1,3 +1,49 @@
+# Unreleased
+
++ Security and data-loss fixes: out-of-bounds reads and writes on malformed tar, Lua, PE, gzip, ZIP, ICO and PNG input;
+  JPEG crash in parallel mode; encrypted ZIP members no longer modified.
+
++ JSON is minified without reordering keys or changing numbers (big integers, decimal digits are kept exactly).
+
++ Files are left untouched where changes would break them: signed PE files, PE files with appended data, JPEG with
+  MPF data or data after the image, XML using DTD entities.
+
++ PE relocations are kept for images that support ASLR.
+
++ XML keeps processing instructions and significant whitespace; SVG defaults are kept in reused content.
+
++ Base64 in MIME, vCard and data URIs keeps its line layout and padding.
+
++ The library cache key covers every option that changes the output, and damaged entries are ignored.
+
++ Written files keep their permissions, symlinks and hard links; temp files no longer clash with existing files.
+
++ Default maximum depth is 32, and decompressed data is limited per input file (zip bombs).
+
++ Exit code is non-zero when a file cannot be read or written or a path does not exist.
+
++ Build: header dependencies in the Makefile, `build_gcc.bat` builds again, AddressSanitizer job in CI.
+
+
+# 0.4.10 (2026-05-20)
+
++ Fixed library cache collisions between inputs sharing a prefix.
+
+
+# 0.4.9 (2026-04-16)
+
++ Added JSON optimization (lossless and lossy).
+
+
+# 0.4.6 - 0.4.8 (2026-03-05)
+
++ Added library of processed files (`-l`).
+
++ Added crash handling, error tracking and a completion message.
+
++ Added determinism and correctness test suite.
+
+
 # 0.4.4 (2021-03-10)
 
 + Added concurrent mode to utilize power of all CPUs

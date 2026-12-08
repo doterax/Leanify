@@ -164,6 +164,9 @@ Remove all ancillary chunks except for:
 
 Optimize with `ZopfliPNG`.
 
+By default the RGB values of fully transparent pixels may be changed to compress better. This is invisible, but matters
+for textures that are filtered, mipmapped or premultiplied; use `--png-lossless-transparent` to keep them.
+
 
 #### RDB archive (.rdb)
 
@@ -246,7 +249,7 @@ Remove comment in `End of central directory record`.
 Usage: leanify [options] paths
   -i, --iteration <iteration>   More iterations produce better result, but
                                   use more time, default is 15.
-  -d, --max_depth <max depth>   Maximum recursive depth, unlimited by default.
+  -d, --max_depth <max depth>   Maximum recursive depth, default is 32.
                                   Set to 1 will disable recursive minifying.
   -f, --fastmode                Fast mode, no recompression.
   -q, --quiet                   No output to stdout.
@@ -257,7 +260,10 @@ Usage: leanify [options] paths
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
   --png-lossless-transparent    Prohibit altering hidden colors of fully
-                                  transparent pixels.
+                                  transparent pixels. By default their RGB
+                                  values may change: invisible, but it
+                                  matters for textures that are filtered or
+                                  premultiplied.
   --zip-deflate                 Try deflate even if not compressed originally.
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
