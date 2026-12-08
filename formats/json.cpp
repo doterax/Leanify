@@ -163,12 +163,31 @@ bool IsNumberChar(char c) {
   return isdigit(static_cast<unsigned char>(c)) || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E';
 }
 
+// The shortest spelling of |number| (as FormatDecimal writes it) that typed parsers still read as a float: an
+// integer-looking result gets ".0" or, when it ends in zeros, an exponent ("100" -> "1e2").
+std::string KeepFloat(const std::string& number) {
+  if (!IsIntegerToken(number))
+    return number;
+  std::string best = number + ".0";
+  const size_t first_digit = number[0] == '-' ? 1 : 0;
+  size_t digits_end = number.size();
+  while (digits_end > first_digit + 1 && number[digits_end - 1] == '0')
+    digits_end--;
+  if (digits_end < number.size()) {
+    std::string exponent = number.substr(0, digits_end) + "e" + std::to_string(number.size() - digits_end);
+    if (exponent.size() < best.size())
+      best = exponent;
+  }
+  return best;
+}
+
 std::string RewriteNumber(const std::string& token, double tolerance) {
-  // Integer tokens are kept as they are: rewriting "1000" as "1e3" would turn an integer into a float for many
-  // parsers.
+  // Number types are kept: typed parsers (Python, Go, Rust, ...) read "1000" as an integer and "1e3" or "1.0" as a
+  // float. So integer tokens are kept as they are, and a float token stays a float ("1.0" is not shortened to "1",
+  // "100.0" becomes "1e2"). Only --json-lossy may round a float to an integer, when that is within the tolerance.
   if (IsIntegerToken(token))
     return token;
-  std::string out = FormatDecimal(ParseDecimal(token));
+  std::string out = KeepFloat(FormatDecimal(ParseDecimal(token)));
   if (out.size() > token.size())
     out = token;
   if (tolerance > 0.0)

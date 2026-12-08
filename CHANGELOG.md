@@ -3,7 +3,8 @@
 + Security and data-loss fixes: out-of-bounds reads and writes on malformed tar, Lua, PE, gzip, ZIP, ICO and PNG input;
   JPEG crash in parallel mode; encrypted ZIP members no longer modified.
 
-+ JSON is minified without reordering keys or changing numbers (big integers, decimal digits are kept exactly).
++ JSON is minified without reordering keys or changing numbers (big integers, decimal digits are kept exactly, and
+  floats such as `1.0` stay floats).
 
 + Files are left untouched where changes would break them: signed PE files, PE files with appended data, JPEG with
   MPF data or data after the image, XML using DTD entities.
