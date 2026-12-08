@@ -247,15 +247,27 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
     }
     // | 4 bytes         | 4 bytes   | 4 bytes       | 5 bytes    | n bytes   | 6 bytes         |
     // | 'ZWS' + version | scriptLen | compressedLen | LZMA props | LZMA data | LZMA end marker |
-    // The decompressed size comes from the header; charge it before allocating.
+    // check compressed length
+    const size_t lzma_data_size = size_ - 12 - LZMA_PROPS_SIZE;
+    if (ReadLE32(in_buffer) != lzma_data_size) {
+      LogError("SWF file corrupted!");
+      return Format::Leanify(size_leanified);
+    }
+    // The decompressed size comes from the header and is allocated before decoding, so a tiny file could ask for
+    // gigabytes. LZMA cannot compress much better than about 7,300:1 (a 273-byte repeat costs at least ~0.3 bits in
+    // its range coder; xz reaches about 7,000:1 on zeros), so a larger claim is not genuine.
+    constexpr uint64_t kMaxLzmaRatio = 16384;
+    if (in_len > static_cast<uint64_t>(lzma_data_size) * kMaxLzmaRatio + 65536) {
+      LogError("SWF file corrupted!");
+      return Format::Leanify(size_leanified);
+    }
+    // Charge the decompressed size before allocating.
     if (!ReserveDecompressBudget(in_len)) {
       LogError("Decompressed data exceeds the size limit, skipping.");
       return Format::Leanify(size_leanified);
     }
     lzma_decoded.resize(in_len);
-    // check compressed length
-    if (ReadLE32(in_buffer) != size_ - 12 - LZMA_PROPS_SIZE ||
-        !LZMADecompress(in_buffer + 4, size_ - 12, lzma_decoded.data(), in_len)) {
+    if (!LZMADecompress(in_buffer + 4, size_ - 12, lzma_decoded.data(), in_len)) {
       LogError("SWF file corrupted!");
       return Format::Leanify(size_leanified);
     }
