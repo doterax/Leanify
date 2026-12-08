@@ -324,7 +324,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
         // copy to a new location because base64_data is const
         vector<char> new_base64_data(base64_data, base64_data + base64_len + 1);
 
-        size_t new_base64_len = Base64(new_base64_data.data(), base64_len, depth_ + 1).Leanify();
+        size_t new_base64_len = Base64(new_base64_data.data(), base64_len, depth_).Leanify();
 
         if (new_base64_len < base64_len) {
           new_base64_data[new_base64_len] = 0;
@@ -348,7 +348,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
     std::set<string> referenced_ids;
     CollectReferencedIds(doc_, &referenced_ids);
 
-    TraverseElements(doc_.child("svg"), [&referenced_ids](pugi::xml_node node) {
+    TraverseElements(doc_.child("svg"), [this, &referenced_ids](pugi::xml_node node) {
       const bool reused_content = IsReusedContent(node, referenced_ids);
       auto single_default_attrs_iter = kSingleDefaultAttributes.find(node.name());
       const map<string, string>* single_default_attrs = nullptr;
@@ -383,7 +383,7 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
         if ((strcmp(attr.name(), "href") == 0 || strcmp(attr.name(), "xlink:href") == 0) &&
             value.size() > kDataURIMagic.size() &&
             memcmp(value.data(), kDataURIMagic.data(), kDataURIMagic.size()) == 0) {
-          DataURI data_uri(&value[0], value.size());
+          DataURI data_uri(&value[0], value.size(), depth_);
           data_uri.SetSingleMode(true);
           size_t new_size = data_uri.Leanify();
           value.resize(new_size);

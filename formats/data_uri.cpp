@@ -27,15 +27,19 @@ size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
     const size_t kMaxSearchGap = 64;
     uint8_t* search_end = data_magic + magic.size() + kMaxSearchGap + base64_sign.size();
     search_end = std::min(search_end, fp_ + size_);
-    uint8_t* start =
-        std::search(data_magic + magic.size(), search_end, base64_sign.begin(), base64_sign.end()) + base64_sign.size();
+    uint8_t* sign = std::search(data_magic + magic.size(), search_end, base64_sign.begin(), base64_sign.end());
+    if (sign == search_end) {
+      // Not base64 encoded (e.g. a URL-encoded SVG): copy up to the end of the search window and go on.
+      memmove(p_write, p_read, search_end - p_read);
+      p_write += search_end - p_read;
+      p_read = search_end;
+      continue;
+    }
+    uint8_t* start = sign + base64_sign.size();
 
     memmove(p_write, p_read, start - p_read);
     p_write += start - p_read;
     p_read = start;
-
-    if (p_read > search_end)
-      continue;
 
     const string quote = "'\")";
     uint8_t* end = fp_ + size_;
@@ -49,7 +53,7 @@ size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     if (is_verbose) {
-      cout << string(reinterpret_cast<char*>(data_magic), start + 8 - data_magic) << "... found";
+      cout << string(reinterpret_cast<char*>(data_magic), std::min(start + 8, end) - data_magic) << "... found";
       if (!single_mode_) {
         cout << " at offset 0x" << std::hex << data_magic - fp_ << std::dec;
       }
