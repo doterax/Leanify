@@ -12,7 +12,9 @@
 using std::string;
 
 size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
-  const string magic = "data:image/";
+  const string magic = "data:";
+  // Media types whose payload Leanify can optimize (images, WOFF fonts).
+  const string media_types[] = { "image/", "font/woff", "application/font-woff", "application/x-font-woff" };
   const string base64_sign = ";base64,";
   const string quote = "'\")";
   const size_t kMaxSearchGap = 64;
@@ -23,6 +25,14 @@ size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
     if (data_magic >= out.end()) {
       out.CopyRest();
       break;
+    }
+    const uint8_t* type = data_magic + magic.size();
+    const bool known_type = std::any_of(std::begin(media_types), std::end(media_types), [&](const string& t) {
+      return static_cast<size_t>(out.end() - type) >= t.size() && std::equal(t.begin(), t.end(), type);
+    });
+    if (!known_type) {
+      out.CopyTo(data_magic + magic.size());
+      continue;
     }
 
     uint8_t* search_end = std::min(data_magic + magic.size() + kMaxSearchGap + base64_sign.size(), out.end());

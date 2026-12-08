@@ -3,7 +3,8 @@
 
 #include "format.h"
 
-// Leanifies the base64 images in "data:image/...;base64," URIs of an HTML, CSS or JS file.
+// Leanifies the base64 images and WOFF fonts in "data:image/...;base64," and "data:font/woff;base64," (also
+// application/font-woff, application/x-font-woff) URIs of an HTML, CSS or JS file.
 class DataURI : public Format {
  public:
   // In single mode the whole buffer is one data URI (e.g. an XML attribute value), so it is not delimited by a quote.

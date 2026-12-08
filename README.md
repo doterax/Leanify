@@ -49,7 +49,8 @@ Office document 1997-2003 (.doc, .xls, .ppt) is not supported.
 
 #### Data URI (.html .htm .js .css)
 
-Looks for `data:image/*;base64` and leanify base64 encoded embedded image.
+Looks for `data:image/*;base64` and `data:font/woff;base64` (also `application/font-woff`, `application/x-font-woff`) and
+leanify the base64 encoded embedded images and fonts.
 
 
 #### Design Web Format (.dwf, dwfx)
@@ -213,6 +214,12 @@ Remove empty text element and container element.
 #### tar archive (.tar)
 
 Leanify all files inside.
+
+
+#### WOFF font (.woff)
+
+Recompress every font table and the extended metadata with `Zopfli`; uncompressed tables are compressed when that
+makes them smaller. Private data is kept as is.
 
 
 #### XML document (.xml, .xsl, .xslt)

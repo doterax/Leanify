@@ -29,6 +29,7 @@
 #include "formats/swf.h"
 #include "formats/tar.h"
 #include "formats/vcf.h"
+#include "formats/woff.h"
 #include "formats/xml.h"
 #include "formats/zip.h"
 #include "utils.h"
@@ -152,6 +153,7 @@ const MagicRule kMagicRules[] = {
   MAGIC_RULE("GZ", Gz::header_magic, Gz),
   MAGIC_RULE("ICO", Ico::header_magic, Ico),
   MAGIC_RULE("ICNS", Icns::header_magic, Icns),
+  MAGIC_RULE("WOFF", Woff::header_magic, Woff),
   MAGIC_RULE("DWF", Dwf::header_magic, Dwf),
   MAGIC_RULE("GFT", Gft::header_magic, Gft),
   MAGIC_RULE("RDB", Rdb::header_magic, Rdb),

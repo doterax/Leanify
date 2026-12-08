@@ -44,6 +44,9 @@
   given on the Windows command line no longer crash; an unreadable subdirectory is reported and skipped instead of
   aborting the run; a file given twice (or via hard links) is processed once; junction loops are not followed.
 
++ New format: WOFF fonts (`.woff`), also embedded in HTML/CSS/JS as `data:font/woff`,
+  `data:application/font-woff` or `data:application/x-font-woff`. Fixes https://github.com/JayXon/Leanify/issues/24.
+
 + New format: Apple Icon Image (`.icns`). PNG images inside are leanified and the `TOC ` is updated.
 
 + Animated PNGs (APNG) are no longer garbled: the colour type, bit depth and palette that the other frames depend on

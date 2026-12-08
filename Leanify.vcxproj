@@ -322,6 +322,7 @@
     <ClCompile Include="formats\swf.cpp" />
     <ClCompile Include="formats\tar.cpp" />
     <ClCompile Include="formats\vcf.cpp" />
+    <ClCompile Include="formats\woff.cpp" />
     <ClCompile Include="formats\xml.cpp" />
     <ClCompile Include="formats\zip.cpp" />
     <ClCompile Include="leanify.cpp" />
@@ -402,6 +403,7 @@
     <ClInclude Include="formats\swf.h" />
     <ClInclude Include="formats\tar.h" />
     <ClInclude Include="formats\vcf.h" />
+    <ClInclude Include="formats\woff.h" />
     <ClInclude Include="formats\xml.h" />
     <ClInclude Include="formats\zip.h" />
     <ClInclude Include="leanify.h" />
