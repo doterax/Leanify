@@ -1,6 +1,8 @@
 #include "leanify.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <memory>
 
@@ -30,6 +32,46 @@
 using std::cerr;
 using std::endl;
 using std::string;
+
+namespace {
+
+// Decompressed bytes the top-level file currently being processed (on this thread) may still produce.
+thread_local uint64_t decompress_budget = 0;
+constexpr uint64_t kMinDecompressBudget = 1ull << 30;  // 1 GiB
+constexpr uint64_t kDecompressBudgetFactor = 32;
+
+bool HasMagic(const void* data, size_t size, const uint8_t* magic, size_t magic_size) {
+  return size >= magic_size && memcmp(data, magic, magic_size) == 0;
+}
+
+}  // namespace
+
+bool ReserveDecompressBudget(uint64_t size) {
+  if (size > decompress_budget)
+    return false;
+  decompress_budget -= size;
+  return true;
+}
+
+bool Inflate(const uint8_t* src, size_t src_len, bool zlib, uint8_t** out, size_t* out_len) {
+  *out = nullptr;
+  *out_len = 0;
+  if (decompress_budget == 0)
+    return false;
+  LodePNGDecompressSettings settings = lodepng_default_decompress_settings;
+  settings.max_output_size = static_cast<size_t>(std::min<uint64_t>(decompress_budget, SIZE_MAX));
+  unsigned error = zlib ? lodepng_zlib_decompress(out, out_len, src, src_len, &settings)
+                        : lodepng_inflate(out, out_len, src, src_len, &settings);
+  if (error || !*out || !ReserveDecompressBudget(*out_len)) {
+    if (error == 109)  // lodepng: max_output_size exceeded
+      cerr << "Decompressed data exceeds the size limit, skipping." << endl;
+    free(*out);
+    *out = nullptr;
+    *out_len = 0;
+    return false;
+  }
+  return true;
+}
 
 std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const string& filename, int depth) {
   if (depth > max_depth) {
@@ -63,39 +105,39 @@ std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const stri
       }
     }
   }
-  if (memcmp(file_pointer, Png::header_magic, sizeof(Png::header_magic)) == 0) {
+  if (HasMagic(file_pointer, file_size, Png::header_magic, sizeof(Png::header_magic))) {
     VerbosePrint("PNG detected.");
     return std::make_unique<Png>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Jpeg::header_magic, sizeof(Jpeg::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Jpeg::header_magic, sizeof(Jpeg::header_magic))) {
     VerbosePrint("JPEG detected.");
     return std::make_unique<Jpeg>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Lua::header_magic, sizeof(Lua::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Lua::header_magic, sizeof(Lua::header_magic))) {
     VerbosePrint("Lua detected.");
     return std::make_unique<Lua>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Zip::header_magic, sizeof(Zip::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Zip::header_magic, sizeof(Zip::header_magic))) {
     VerbosePrint("ZIP detected.");
     return std::make_unique<Zip>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Pe::header_magic, sizeof(Pe::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Pe::header_magic, sizeof(Pe::header_magic))) {
     VerbosePrint("PE detected.");
     return std::make_unique<Pe>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Gz::header_magic, sizeof(Gz::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Gz::header_magic, sizeof(Gz::header_magic))) {
     VerbosePrint("GZ detected.");
     return std::make_unique<Gz>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Ico::header_magic, sizeof(Ico::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Ico::header_magic, sizeof(Ico::header_magic))) {
     VerbosePrint("ICO detected.");
     return std::make_unique<Ico>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Dwf::header_magic, sizeof(Dwf::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Dwf::header_magic, sizeof(Dwf::header_magic))) {
     VerbosePrint("DWF detected.");
     return std::make_unique<Dwf>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Gft::header_magic, sizeof(Gft::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Gft::header_magic, sizeof(Gft::header_magic))) {
     VerbosePrint("GFT detected.");
     return std::make_unique<Gft>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Rdb::header_magic, sizeof(Rdb::header_magic)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Rdb::header_magic, sizeof(Rdb::header_magic))) {
     VerbosePrint("RDB detected.");
     return std::make_unique<Rdb>(file_pointer, file_size, depth);
-  } else if (memcmp(file_pointer, Swf::header_magic, sizeof(Swf::header_magic)) == 0 ||
-             memcmp(file_pointer, Swf::header_magic_deflate, sizeof(Swf::header_magic_deflate)) == 0 ||
-             memcmp(file_pointer, Swf::header_magic_lzma, sizeof(Swf::header_magic_lzma)) == 0) {
+  } else if (HasMagic(file_pointer, file_size, Swf::header_magic, sizeof(Swf::header_magic)) ||
+             HasMagic(file_pointer, file_size, Swf::header_magic_deflate, sizeof(Swf::header_magic_deflate)) ||
+             HasMagic(file_pointer, file_size, Swf::header_magic_lzma, sizeof(Swf::header_magic_lzma))) {
     VerbosePrint("SWF detected.");
     return std::make_unique<Swf>(file_pointer, file_size, depth);
   } else {
@@ -145,6 +187,9 @@ size_t LeanifyFile(void* file_pointer, size_t file_size, size_t size_leanified /
   if (file_pointer == nullptr || file_size == 0) {
     return file_size;
   }
+  // A new top-level file starts with a fresh decompression budget. Nested calls always use depth > 1.
+  if (depth == 1)
+    decompress_budget = std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
   auto f = GetType(file_pointer, file_size, filename, depth);
   return f->Leanify(size_leanified);
 }
@@ -153,8 +198,7 @@ size_t ZlibRecompress(uint8_t* src, size_t src_len, size_t size_leanified /*= 0*
   if (!is_fast) {
     size_t uncompressed_size = 0;
     uint8_t* buffer = nullptr;
-    if (lodepng_zlib_decompress(&buffer, &uncompressed_size, src, src_len, &lodepng_default_decompress_settings) ||
-        !buffer) {
+    if (!Inflate(src, src_len, /*zlib=*/true, &buffer, &uncompressed_size)) {
       cerr << "Decompress Zlib data failed." << endl;
     } else {
       ZopfliOptions zopfli_options;

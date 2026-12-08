@@ -169,7 +169,8 @@ bool WriteFile(const std::filesystem::path& filepath, const uint8_t* data, size_
   return true;
 }
 
-std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& path) {
+std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& path, bool* ok) {
+  *ok = true;
   std::vector<std::filesystem::path> files;
   std::error_code ec;
 
@@ -180,13 +181,16 @@ std::vector<std::filesystem::path> CollectFiles(const std::filesystem::path& pat
       if (!entry.is_symlink() && entry.is_regular_file())
         files.push_back(entry.path());
     }
-    if (ec)
+    if (ec) {
       cerr << "Error traversing directory: " << path.string() << ": " << ec.message() << endl;
+      *ok = false;
+    }
   } else if (std::filesystem::is_regular_file(path, ec)) {
     files.push_back(path);
   } else {
     // Could be a glob or non-existent path
     cerr << "Path not found or not a regular file: " << path.string() << endl;
+    *ok = false;
   }
   return files;
 }

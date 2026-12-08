@@ -14,20 +14,42 @@ using std::string;
 // convert UNICODE string aka UTF16 string
 // to multi byte string aka UTF8 string
 void UTF16toMBS(const wchar_t* u, size_t srclen, char* mbs, size_t dstlen) {
+  if (dstlen == 0)
+    return;
+  // Leave room for the terminator.
+  size_t room = dstlen - 1;
 #ifdef _WIN32
-  WideCharToMultiByte(CP_ACP, 0, u, srclen / 2, mbs, dstlen, nullptr, nullptr);
+  int written = WideCharToMultiByte(CP_ACP, 0, u, static_cast<int>(srclen / 2), mbs, static_cast<int>(room), nullptr,
+                                    nullptr);
+  mbs[written > 0 ? written : 0] = 0;
 #else
-  iconv_t conv = iconv_open("UTF-8", "UTF-16");
-  if (iconv(conv, (char**)&u, &srclen, &mbs, &dstlen) == (size_t)-1)
-    perror("iconv");
-  iconv_close(conv);
+  char* out = mbs;
+  // The data is little-endian; plain "UTF-16" without a BOM would be read as big-endian.
+  iconv_t conv = iconv_open("UTF-8", "UTF-16LE");
+  if (conv == (iconv_t)-1) {
+    perror("iconv_open");
+  } else {
+    char* in = reinterpret_cast<char*>(const_cast<wchar_t*>(u));
+    // A partial result (E2BIG when the name is truncated) is still usable.
+    iconv(conv, &in, &srclen, &out, &room);
+    iconv_close(conv);
+  }
+  *out = 0;
 #endif  // _WIN32
 }
 
+std::mutex& OutputMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
 void PrintFileName(const string& name, int depth) {
+  std::string line;
   for (int i = 1; i < depth; i++)
-    cout << "-> ";
-  cout << name << endl;
+    line += "-> ";
+  line += name;
+  std::lock_guard<std::mutex> lock(OutputMutex());
+  cout << line << endl;
 }
 
 // Shrink consecutive space, newline and tab in the given string to one space

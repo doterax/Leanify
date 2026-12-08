@@ -8,6 +8,7 @@
 #include <atomic>
 #include <filesystem>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -30,6 +31,7 @@
 #include "formats/png.h"
 #include "formats/zip.h"
 #include "leanify.h"
+#include "utils.h"
 #include "version.h"
 
 
@@ -131,7 +133,11 @@ int ProcessFile(const std::filesystem::path& file_path) {
     cout << "Processing: " << filename << endl;
 
   auto data_opt = ReadFile(file_path);
-  if (!data_opt || data_opt->empty())
+  if (!data_opt) {
+    error_count++;
+    return 0;
+  }
+  if (data_opt->empty())
     return 0;
 
   auto& data = *data_opt;
@@ -174,11 +180,16 @@ int ProcessFile(const std::filesystem::path& file_path) {
     log += BuildSize(original_size) + " -> " + BuildSize(new_size);
   }
 
-  cout << log << endl;
+  {
+    std::lock_guard<std::mutex> lock(OutputMutex());
+    cout << log << endl;
+  }
 
   if (new_size < original_size) {
-    if (!WriteFile(file_path, data.data(), new_size))
+    if (!WriteFile(file_path, data.data(), new_size)) {
       cerr << "Error writing file: " << filename << endl;
+      error_count++;
+    }
   }
 
   } catch (const std::exception& e) {
@@ -213,7 +224,8 @@ int main(int argc, char** argv) {
   is_fast = false;
   is_verbose = false;
   iterations = 15;
-  max_depth = INT_MAX;
+  // Deep enough for any real nesting, shallow enough to stop self-containing archives (zip quines).
+  max_depth = 32;
   zopflipng_lossy_transparent = true;
 
   std::string library_path;
@@ -240,7 +252,7 @@ int main(int argc, char** argv) {
       ->check(CLI::PositiveNumber);
 
   app.add_option("-d,--max_depth", max_depth,
-                 "Maximum recursive depth, unlimited by default.\n"
+                 "Maximum recursive depth, default is 32.\n"
                  "  Set to 1 will disable recursive minifying.")
       ->check(CLI::PositiveNumber);
 
@@ -264,7 +276,9 @@ int main(int argc, char** argv) {
 
   // PNG options
   app.add_flag("--png-lossless-transparent", png_lossless_transparent,
-               "Prohibit altering hidden colors of fully transparent pixels.");
+               "Prohibit altering hidden colors of fully transparent pixels.\n"
+               "  By default their RGB values may change: invisible, but it\n"
+               "  matters for textures that are filtered or premultiplied.");
 
   // ZIP options
   app.add_flag("--zip-deflate", zip_deflate,
@@ -324,7 +338,10 @@ int main(int argc, char** argv) {
   // Phase 1: Collect all file paths
   std::vector<std::filesystem::path> work_items;
   for (const auto& path : paths) {
-    auto files = CollectFiles(std::filesystem::path(path));
+    bool path_ok = true;
+    auto files = CollectFiles(std::filesystem::path(path), &path_ok);
+    if (!path_ok)
+      error_count++;
     work_items.insert(work_items.end(),
                       std::make_move_iterator(files.begin()),
                       std::make_move_iterator(files.end()));

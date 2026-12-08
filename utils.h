@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <mutex>
 #include <string>
 
 extern int max_depth;
@@ -23,7 +24,12 @@ extern bool is_verbose;
 #define PACK(...) __VA_ARGS__ __attribute__((__packed__))
 #endif
 
+// Convert |srclen| bytes of UTF-16LE text to a NUL-terminated multi byte string in |mbs| (|dstlen| bytes including the
+// terminator). The result is truncated if it does not fit.
 void UTF16toMBS(const wchar_t* u, size_t srclen, char* mbs, size_t dstlen);
+
+// Lock held while writing a line to stdout, so that lines from parallel workers do not interleave.
+std::mutex& OutputMutex();
 
 void PrintFileName(const std::string& name, int depth);
 
