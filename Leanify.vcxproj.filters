@@ -284,6 +284,9 @@
     <ClInclude Include="formats\format.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
+    <ClInclude Include="formats\in_place_rewriter.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
     <ClInclude Include="formats\gft.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>

@@ -391,6 +391,7 @@
     <ClInclude Include="formats\format.h" />
     <ClInclude Include="formats\gft.h" />
     <ClInclude Include="formats\gz.h" />
+    <ClInclude Include="formats\in_place_rewriter.h" />
     <ClInclude Include="formats\ico.h" />
     <ClInclude Include="formats\jpeg.h" />
     <ClInclude Include="formats\lua.h" />
