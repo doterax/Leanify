@@ -255,6 +255,10 @@ Usage: leanify [options] paths
   -q, --quiet                   No output to stdout.
   -v, --verbose                 Verbose output.
   -p, --parallel                Distribute all tasks to all CPUs.
+  -o, --output <file>           Write the result to this file and leave the
+                                  input unchanged. Only with exactly one
+                                  input file.
+  --keep-mtime                  Keep the modification time of changed files.
   --keep-exif                   Do not remove Exif.
   --keep-icc                    Do not remove ICC profile.
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.

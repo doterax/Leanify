@@ -112,6 +112,10 @@ struct Request {
   std::vector<std::string> paths;  // UTF-8
   std::string library_path;        // UTF-8, empty for no library
   bool quiet = false;
+  // Give written files the modification time of the input.
+  bool keep_mtime = false;
+  // UTF-8. When set, the single input file is left unchanged and the result is written here.
+  std::string output_path;
   // Windows: pause before exiting when started outside a terminal (e.g. by dropping files on the exe).
   bool pause = false;
 };
@@ -142,6 +146,11 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   app.add_flag("-q,--quiet", request->quiet, "No output to stdout.");
   app.add_flag("-v,--verbose", options->verbose, "Verbose output.");
   app.add_flag("-p,--parallel", options->parallel, "Distribute all tasks to all CPUs.");
+
+  app.add_option("-o,--output", request->output_path,
+                 "Write the result to this file and leave the input\n"
+                 "  unchanged. Only with exactly one input file.");
+  app.add_flag("--keep-mtime", request->keep_mtime, "Keep the modification time of changed files.");
 
   app.add_option("-l,--library", request->library_path,
                  "Use library to store and reuse already compressed files.\n"
@@ -248,8 +257,43 @@ std::string FormatReport(const std::string& filename, size_t original_size, cons
   return log;
 }
 
-// Reads, leanifies and (when smaller) writes back one file. Errors are reported and counted, never thrown.
-void ProcessFile(const std::filesystem::path& file_path) {
+// Where and how results are written.
+struct WriteSettings {
+  // Empty: replace the input, and only when the result is smaller. Otherwise always write the result here.
+  std::filesystem::path output_path;
+  bool keep_mtime = false;
+};
+
+// Writes the result for |file_path|. Returns false on error (already reported).
+bool WriteResult(const std::filesystem::path& file_path, const WriteSettings& settings, const uint8_t* data,
+                 size_t size) {
+  std::error_code ec;
+  std::optional<std::filesystem::file_time_type> mtime;
+  if (settings.keep_mtime) {
+    auto t = std::filesystem::last_write_time(file_path, ec);
+    if (!ec)
+      mtime = t;
+  }
+
+  const std::filesystem::path& target = settings.output_path.empty() ? file_path : settings.output_path;
+  if (!WriteFile(target, data, size)) {
+    LogError("Error writing file: ", PathToUtf8(target));
+    return false;
+  }
+
+  if (mtime) {
+    std::filesystem::last_write_time(target, *mtime, ec);
+    if (ec) {
+      LogError("Error setting modification time: ", PathToUtf8(target), ": ", ec.message());
+      return false;
+    }
+  }
+  return true;
+}
+
+// Reads, leanifies and writes back one file (when smaller, or always with an output path). Errors are reported and
+// counted, never thrown.
+void ProcessFile(const std::filesystem::path& file_path, const WriteSettings& settings) {
   const std::string filename = PathToUtf8(file_path);
   try {
     if (!GetOptions().parallel)
@@ -270,10 +314,9 @@ void ProcessFile(const std::filesystem::path& file_path) {
       cout << FormatReport(filename, original_size, result) << endl;
     }
 
-    if (result.new_size < original_size && !WriteFile(file_path, data->data(), result.new_size)) {
-      LogError("Error writing file: ", filename);
+    const bool write = !settings.output_path.empty() || result.new_size < original_size;
+    if (write && !WriteResult(file_path, settings, data->data(), result.new_size))
       error_count++;
-    }
   } catch (const std::exception& e) {
     LogError("Error processing ", filename, ": ", e.what());
     error_count++;
@@ -298,10 +341,10 @@ std::vector<std::filesystem::path> CollectWorkItems(const std::vector<std::strin
 }
 
 // Processes the files, one task each, on one thread or (with -p) on all CPUs.
-void RunBatch(std::vector<std::filesystem::path> files) {
+void RunBatch(std::vector<std::filesystem::path> files, const WriteSettings& settings) {
   tf::Taskflow taskflow;
   for (auto& file_path : files) {
-    taskflow.emplace([fp = std::move(file_path)]() { ProcessFile(fp); });
+    taskflow.emplace([fp = std::move(file_path), &settings]() { ProcessFile(fp, settings); });
   }
 
   size_t parallel_tasks = 1;
@@ -352,7 +395,18 @@ int main(int argc, char** argv) {
     }
   }
 
-  RunBatch(CollectWorkItems(request.paths));
+  WriteSettings write_settings;
+  write_settings.keep_mtime = request.keep_mtime;
+  auto files = CollectWorkItems(request.paths);
+  if (!request.output_path.empty()) {
+    if (files.size() != 1 || error_count > 0) {
+      LogError("-o needs exactly one input file, got ", files.size(), ".");
+      return 1;
+    }
+    write_settings.output_path = PathFromUtf8(request.output_path);
+  }
+
+  RunBatch(std::move(files), write_settings);
 
   int errors = error_count.load();
   if (errors > 0)

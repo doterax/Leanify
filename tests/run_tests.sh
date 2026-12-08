@@ -10,6 +10,7 @@
 #   2. Correctness: output matches the pre-computed expected results in tests/output
 #   3. JSON lossy mode: tests/output_lossy after --json-lossy 1e-6
 #   4. Fast mode sanity: -f never empties, grows or truncates a file
+#   5. Output options: -o and --keep-mtime
 #
 set -euo pipefail
 
@@ -276,6 +277,55 @@ if $FAST_OK; then
     echo "PASSED: Fast mode sanity test"
 else
     echo "FAILED: Fast mode sanity test"
+    FAILED=1
+fi
+echo ""
+
+# --- Test 5: Command-line options that change where and how results are written ---
+echo "=== Test: Output options ==="
+OPT_TEMP="$TEMP_BASE/options"
+mkdir -p "$OPT_TEMP"
+OPT_OK=true
+opt_check() {  # opt_check <description> <condition...>
+    local desc="$1"; shift
+    if "$@"; then
+        echo "  OK:   $desc"
+    else
+        echo "  FAIL: $desc"
+        OPT_OK=false
+    fi
+}
+SAMPLE=froggy.png
+
+# -o writes the result to another file and leaves the input unchanged.
+cp "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in.png"
+"$LEANIFY" -q -o "$(to_native "$OPT_TEMP/out.png")" "$(to_native "$OPT_TEMP/in.png")" >/dev/null 2>&1 || true
+opt_check "-o leaves the input unchanged" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in.png"
+opt_check "-o writes the leanified result" files_equal "$EXPECTED_DIR/$SAMPLE" "$OPT_TEMP/out.png"
+
+# -o with more than one input file is refused before anything is written.
+cp "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in2.png"
+if "$LEANIFY" -q -o "$(to_native "$OPT_TEMP/out2.png")" "$(to_native "$OPT_TEMP/in.png")" \
+       "$(to_native "$OPT_TEMP/in2.png")" >/dev/null 2>&1; then
+    opt_check "-o with two inputs fails" false
+else
+    opt_check "-o with two inputs fails" true
+fi
+opt_check "-o with two inputs writes nothing" test ! -e "$OPT_TEMP/out2.png"
+opt_check "-o with two inputs leaves the inputs unchanged" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/in2.png"
+
+# --keep-mtime gives the rewritten file the modification time of the original.
+cp "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/mtime.png"
+touch -t 202001020304.05 "$OPT_TEMP/mtime.png" "$OPT_TEMP/mtime.ref"
+"$LEANIFY" -q --keep-mtime "$(to_native "$OPT_TEMP/mtime.png")" >/dev/null 2>&1 || true
+opt_check "--keep-mtime rewrites the file" files_equal "$EXPECTED_DIR/$SAMPLE" "$OPT_TEMP/mtime.png"
+opt_check "--keep-mtime keeps the modification time" \
+    test ! "$OPT_TEMP/mtime.png" -nt "$OPT_TEMP/mtime.ref" -a ! "$OPT_TEMP/mtime.png" -ot "$OPT_TEMP/mtime.ref"
+
+if $OPT_OK; then
+    echo "PASSED: Output options test"
+else
+    echo "FAILED: Output options test"
     FAILED=1
 fi
 echo ""
