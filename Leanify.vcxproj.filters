@@ -45,6 +45,9 @@
     <ClCompile Include="formats\jpeg.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="formats\json.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
     <ClCompile Include="formats\lua.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
@@ -291,6 +294,9 @@
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\jpeg.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\json.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\png.h">

@@ -74,6 +74,12 @@
 
 + Build: header dependencies in the Makefile, `build_gcc.bat` builds again, AddressSanitizer job in CI.
 
++ Windows on ARM64: release build (`leanify-windows-arm64.zip`), MinGW clang (MSYS2 CLANGARM64) and Visual Studio
+  ARM64 configurations, both tested in CI. Windows builds need no DLLs beyond the system's (clang builds are now
+  linked statically too), and CI checks it. Leanify.vcxproj builds again (it lacked formats/json.cpp).
+
++ macOS release builds run on macOS 11 and later.
+
 
 # 0.4.10 (2026-05-20)
 

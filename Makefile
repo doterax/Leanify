@@ -21,9 +21,10 @@ ifeq ($(OS), Windows_NT)
     SYSTEM  := Windows
     LDLIBS  += -lshell32
     CPPFLAGS += -D_CRT_SECURE_NO_WARNINGS
-    # Clang on Windows requires lld for LTO
+    # Clang on Windows requires lld for LTO. -static links libc++ and libunwind in (MSYS2 CLANG64/CLANGARM64),
+    # so the exe needs no DLLs from the toolchain.
     ifneq ($(filter clang%,$(CC)),)
-        LDFLAGS += -fuse-ld=lld
+        LDFLAGS += -fuse-ld=lld -static -s
     else
         LDFLAGS += -s -static
     endif

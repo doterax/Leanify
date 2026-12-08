@@ -333,11 +333,13 @@ extension counts (`gz` for `a.tar.gz`), case does not matter, and files inside a
 
 * Visual Studio 2019 16.11+ (C++20)
 
-  Use Leanify.vcxproj
+  Use Leanify.vcxproj (Win32, x64 and ARM64). With Visual Studio 2022, build with `/p:PlatformToolset=v143`.
 
-* gcc 11+
+* gcc 11+ or clang 12+ (MSYS2; on Windows on ARM64 use the CLANGARM64 environment)
 
-  `build_gcc.bat` or `mingw32-make`
+  `build_gcc.bat` or `make` (`make CC=clang CXX=clang++` for clang)
+
+All Windows builds link the C/C++ runtime statically: `leanify.exe` needs no DLLs beyond the system's.
 
 
 #### Linux, Mac

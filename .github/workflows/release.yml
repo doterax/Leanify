@@ -128,9 +128,55 @@ jobs:
           name: leanify-windows-x86_64
           path: leanify-windows-x86_64.zip
 
+  build-windows-arm:
+    name: Windows ARM64 build
+    runs-on: windows-11-arm
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    env:
+      CC: clang
+      CXX: clang++
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: true
+          install: >-
+            make
+            zip
+            diffutils
+          pacboy: toolchain:p
+
+      - name: Build
+        run: make -j$(nproc)
+
+      - name: DLL dependencies
+        run: |
+          llvm-objdump -p leanify.exe | grep "DLL Name"
+          ! llvm-objdump -p leanify.exe | grep -iE "DLL Name: *lib(c\+\+|unwind|winpthread)"
+
+      - name: Test
+        run: bash tests/run_tests.sh ./leanify.exe
+
+      - name: Package
+        run: zip leanify-windows-arm64.zip leanify.exe
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: leanify-windows-arm64
+          path: leanify-windows-arm64.zip
+
   release:
     name: Create Release
-    needs: [build-linux, build-macos-arm, build-macos-intel, build-windows]
+    needs: [build-linux, build-macos-arm, build-macos-intel, build-windows, build-windows-arm]
     runs-on: ubuntu-latest
 
     steps:
@@ -150,3 +196,4 @@ jobs:
             artifacts/leanify-macos-arm64/leanify-macos-arm64.tar.gz
             artifacts/leanify-macos-x86_64/leanify-macos-x86_64.tar.gz
             artifacts/leanify-windows-x86_64/leanify-windows-x86_64.zip
+            artifacts/leanify-windows-arm64/leanify-windows-arm64.zip

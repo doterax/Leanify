@@ -106,12 +106,24 @@ jobs:
           path: leanify
 
   build-windows:
-    name: mingw on windows-latest
-    runs-on: windows-latest
+    name: ${{ matrix.cc }} on ${{ matrix.os }} (${{ matrix.msystem }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, msystem: MINGW64, cc: gcc, cxx: g++, pacboy: "gcc:p", objdump: objdump, name: windows-mingw }
+          - { os: windows-latest, msystem: CLANG64, cc: clang, cxx: clang++, pacboy: "toolchain:p", objdump: llvm-objdump, name: windows-clang }
+          # Windows on ARM64: native runner, MSYS2's clang environment (MSYS2 has no gcc for ARM64).
+          - { os: windows-11-arm, msystem: CLANGARM64, cc: clang, cxx: clang++, pacboy: "toolchain:p", objdump: llvm-objdump, name: windows-arm64-clang }
+      fail-fast: false
 
     defaults:
       run:
         shell: msys2 {0}
+
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
 
     steps:
       - uses: actions/checkout@v4
@@ -119,18 +131,24 @@ jobs:
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: ${{ matrix.msystem }}
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
             make
             diffutils
+          pacboy: ${{ matrix.pacboy }}
 
       - name: Compiler version
-        run: gcc --version
+        run: ${{ matrix.cc }} --version
 
       - name: Build
         run: make -j$(nproc)
+
+      # The exe must not need the toolchain's DLLs (libstdc++, libgcc, libc++, libunwind, winpthread).
+      - name: DLL dependencies
+        run: |
+          ${{ matrix.objdump }} -p leanify.exe | grep "DLL Name"
+          ! ${{ matrix.objdump }} -p leanify.exe | grep -iE "DLL Name: *lib(stdc|gcc|c\+\+|unwind|winpthread)"
 
       - name: Test
         run: bash tests/run_tests.sh ./leanify.exe
@@ -138,5 +156,38 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: leanify-windows-mingw
+          name: leanify-${{ matrix.name }}
           path: leanify.exe
+
+  build-msvc:
+    name: MSVC ${{ matrix.platform }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, platform: x64 }
+          - { os: windows-11-arm, platform: ARM64 }
+      fail-fast: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      # The project pins the VS 2019 toolset (v142); the runners have VS 2022 (v143).
+      - name: Build
+        run: msbuild Leanify.vcxproj /m /nologo /p:Configuration=Release /p:Platform=${{ matrix.platform }} /p:PlatformToolset=v143 /p:OutDir=${{ github.workspace }}\out\
+
+      # Release links the CRT statically (/MT): no VCRUNTIME, MSVCP or UCRT DLLs.
+      - name: DLL dependencies
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Host*\*\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin.FullName /nologo /dependents out\Leanify.exe
+          $deps
+          if ($deps -match '(?i)vcruntime|msvcp|ucrtbase|api-ms-win-crt') { throw 'Leanify.exe needs the MSVC runtime DLLs' }
+
+      - name: Test
+        shell: bash
+        run: bash tests/run_tests.sh ./out/Leanify.exe
