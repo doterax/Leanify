@@ -32,6 +32,9 @@ PACK(struct IconDirEntry {
 }  // namespace
 
 size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
+  if (size_ < 6)
+    return Format::Leanify(size_leanified);
+
   // number of images inside ico file
   const uint16_t num_of_img = *(uint16_t*)(fp_ + 4);
 
@@ -46,9 +49,17 @@ size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
   std::sort(entries.begin(), entries.end(),
             [](const IconDirEntry& a, const IconDirEntry& b) { return a.dwImageOffset < b.dwImageOffset; });
 
-  // check overlaps
+  // Images must not overlap the directory: they are moved down to right after it, which would overwrite images that
+  // have not been read yet.
+  const uint64_t directory_end = 6 + num_of_img * sizeof(IconDirEntry);
+  if (entries.front().dwImageOffset < directory_end) {
+    cerr << "Error: Icon image overlaps the icon directory!" << endl;
+    return Format::Leanify(size_leanified);
+  }
+
+  // check overlaps (in 64 bits: offset + size may not fit in 32)
   for (size_t i = 1; i < entries.size(); i++) {
-    if (entries[i - 1].dwImageOffset + entries[i - 1].dwBytesInRes > entries[i].dwImageOffset) {
+    if (static_cast<uint64_t>(entries[i - 1].dwImageOffset) + entries[i - 1].dwBytesInRes > entries[i].dwImageOffset) {
       cerr << "Error: Found overlapping icon entries!" << endl;
       return Format::Leanify(size_leanified);
     }
@@ -69,19 +80,21 @@ size_t Ico::Leanify(size_t size_leanified /*= 0*/) {
     }
 
     // Leanify PNG
-    if (memcmp(fp_ + old_offset, Png::header_magic, sizeof(Png::header_magic)) == 0) {
+    if (entries[i].dwBytesInRes >= sizeof(Png::header_magic) &&
+        memcmp(fp_ + old_offset, Png::header_magic, sizeof(Png::header_magic)) == 0) {
       entries[i].dwBytesInRes = Png(fp_ + old_offset, entries[i].dwBytesInRes)
                                     .Leanify(size_leanified + old_offset - entries[i].dwImageOffset);
       continue;
     }
 
     // Convert 256x256 BMP to PNG if possible
-    if (entries[i].bWidth == 0 && entries[i].bHeight == 0) {
+    if (entries[i].bWidth == 0 && entries[i].bHeight == 0 && entries[i].dwBytesInRes >= sizeof(Bmp::BITMAPINFOHEADER)) {
       auto dib = reinterpret_cast<Bmp::BITMAPINFOHEADER*>(fp_ + old_offset);
       if (dib->biSize >= 40 && dib->biWidth == 256 && dib->biHeight == 512 &&  // DIB in ICO always has double height
           dib->biPlanes == 1 && dib->biBitCount == 32 &&                       // only support RGBA for now
           dib->biCompression == 0 &&                                           // BI_RGB aka no compression
-          dib->biSize + std::max(dib->biSizeImage, 256 * 256 * 4U) <= entries[i].dwBytesInRes &&
+          static_cast<uint64_t>(dib->biSize) + std::max(dib->biSizeImage, 256 * 256 * 4U) <=
+              entries[i].dwBytesInRes &&
           (dib->biSizeImage == 0 || dib->biSizeImage >= 256 * 256 * 4U) && dib->biClrUsed == 0) {
         VerbosePrint("Converting 256x256 BMP to PNG...");
         // BMP stores ARGB in little endian, so it's actually BGRA, convert it to normal RGBA

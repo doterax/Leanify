@@ -34,15 +34,18 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   uint32_t chunk_type;
 
   uint8_t* idat_addr = nullptr;
+  int idat_count = 0;
 
   do {
     // read chunk length
     // use bswap to convert Big-Endian to Little-Endian
     // 12 = length: 4 + type: 4 + crc: 4
-    uint32_t chunk_length = BSWAP32(*(uint32_t*)p_read) + 12;
+    // (in 64 bits, a length close to 2^32 must not wrap around)
+    const size_t remaining = fp_ + size_ - p_read;
+    uint64_t chunk_length = remaining >= 12 ? static_cast<uint64_t>(BSWAP32(*(uint32_t*)p_read)) + 12 : UINT64_MAX;
 
-    // detect truncated file
-    if (p_read + chunk_length > fp_ + size_) {
+    // detect truncated file (including a file that ends without IEND)
+    if (chunk_length > remaining) {
       memmove(p_write, p_read, fp_ + size_ - p_read);
       cerr << "PNG file corrupted!" << endl;
       fp_ -= size_leanified;
@@ -56,6 +59,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     if (chunk_type == 0x54414449) {
       // save IDAT chunk address
       idat_addr = p_write;
+      idat_count++;
     }
 
     bool should_remove = [&]() {
@@ -139,7 +143,9 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   // If the result is exactly the same size as before, chances are it was optimized by ZopfliPNG.
   // So there's no need to try Zopfli only, but if it's very small file, that might be a coincidence,
   // even if it's not, it won't take much time.
-  if (idat_addr && (resultpng_size != size_ || size_ < 32768)) {
+  // Only possible when the image data is a single IDAT chunk: a zlib stream split over several chunks cannot be
+  // recompressed chunk by chunk.
+  if (idat_addr && idat_count == 1 && (resultpng_size != size_ || size_ < 32768)) {
     // sometimes the strategy chosen by ZopfliPNG is worse than original
     // then try to recompress IDAT chunk using only Zopfli
     VerbosePrint("ZopfliPNG failed to reduce size, try Zopfli only.");

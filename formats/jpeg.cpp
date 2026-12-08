@@ -133,7 +133,10 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
         const uint8_t kExifOrientation[] = { 0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00 };
         const uint8_t kExifOrientationMotorola[] = { 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01 };
         uint8_t* start = marker->data;
-        uint8_t* end = start + marker->data_length;
+        // The 2-byte value follows the 8-byte pattern, so a match must end at least 2 bytes before the marker does.
+        if (marker->data_length < sizeof(kExifOrientation) + 2)
+          break;
+        uint8_t* end = start + marker->data_length - 2;
         uint8_t* orientation_tag = std::search(start, end, kExifOrientation, std::end(kExifOrientation));
         bool big_endian = false;
         if (orientation_tag == end) {
