@@ -89,6 +89,8 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
       // move entire SizeOfHeaders to make sure nothing was missed
       memmove(fp_ - size_leanified, fp_, ReadLE32(fp_ + pe_header_offset + 0x54));
       l.image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ - size_leanified + pe_header_offset + 4);
+      l.optional_header =
+          reinterpret_cast<ImageOptionalHeader*>((char*)l.image_file_header + sizeof(ImageFileHeader));
     }
   }
 
@@ -536,6 +538,29 @@ bool Pe::IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOpt
       raw_end = end;
     if (data_directories[2].VirtualAddress && section.VirtualAddress == data_directories[2].VirtualAddress)
       rsrc_section = &section;
+  }
+
+  // Section data must not overlap the headers or other sections: the rewrite moves the regions between them and
+  // computes those lengths with unsigned subtraction. (SizeOfHeaders itself is not checked against the sections:
+  // packers such as UPX set it too large, and Leanify() corrects it.)
+  {
+    const uint64_t headers_end = reinterpret_cast<const uint8_t*>(section_table + image_file_header->NumberOfSections) -
+                                 fp_;
+    std::vector<std::pair<uint64_t, uint64_t>> ranges;
+    for (int i = 0; i < image_file_header->NumberOfSections; i++) {
+      if (section_table[i].SizeOfRawData)
+        ranges.emplace_back(section_table[i].PointerToRawData,
+                            static_cast<uint64_t>(section_table[i].PointerToRawData) + section_table[i].SizeOfRawData);
+    }
+    std::sort(ranges.begin(), ranges.end());
+    uint64_t previous_end = headers_end;
+    for (const auto& [start, end] : ranges) {
+      if (start < previous_end) {
+        VerbosePrint("PE sections overlap the headers or each other, skip.");
+        return false;
+      }
+      previous_end = end;
+    }
   }
 
   // Data after the last section (installer payloads, self-extracting archives, COFF symbol tables) is often located
