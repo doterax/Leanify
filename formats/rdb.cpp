@@ -61,7 +61,8 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
     p_index += 2;
 
     size_t remaining_size = fp_ + size_leanified + size_ - p_read;
-    if (p_index + 8 > fp_ + content_offset) {
+    // The entry is the name, then the file's offset (8 bytes) and size (8 bytes).
+    if (p_index + 16 > fp_ + content_offset) {
       LogError("index is overlapping with content");
       memmove(p_read - rdb_size_leanified - size_leanified, p_read, remaining_size);
       p_read += remaining_size;
@@ -104,6 +105,12 @@ size_t Rdb::Leanify(size_t size_leanified /*= 0*/) {
     p_read += file_size;
 
     p_index += 16;
+  }
+  // Whatever follows the last listed file (data the index does not cover) is kept.
+  const size_t rest = fp_ + size_leanified + size_ - p_read;
+  if (rest) {
+    memmove(p_read - rdb_size_leanified - size_leanified, p_read, rest);
+    p_read += rest;
   }
   size_ = p_read - fp_ - size_leanified - rdb_size_leanified;
   return size_;
