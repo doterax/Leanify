@@ -215,7 +215,12 @@ std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const stri
     return t;
   }
 
-  // XML has no magic either: it has to parse without errors.
+  // XML has no magic either: it has to parse without errors. Every encoding pugixml reads stores '<' as a 0x3C byte,
+  // so a file without one cannot be XML and is not parsed at all.
+  if (memchr(file_pointer, '<', file_size) == nullptr) {
+    VerbosePrint("Format not supported!");
+    return std::make_unique<Format>(file_pointer, file_size, depth);
+  }
   if (auto x = std::make_unique<Xml>(file_pointer, file_size, depth); x->IsValid()) {
     VerbosePrint("XML detected.");
     return x;

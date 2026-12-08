@@ -3,6 +3,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -228,20 +229,65 @@ void RemoveInsignificantWhitespace(pugi::xml_node node, bool preserve) {
   }
 }
 
+string Trim(const string& s) {
+  const size_t begin = s.find_first_not_of(" \t\r\n");
+  if (begin == string::npos)
+    return "";
+  return s.substr(begin, s.find_last_not_of(" \t\r\n") - begin + 1);
+}
+
+// The value of |property| in a style attribute ("fill:red; stroke:none"), or nullopt if it does not set it.
+std::optional<string> StyleProperty(const char* style, const char* property) {
+  std::optional<string> result;
+  const string declarations = style;
+  size_t pos = 0;
+  while (pos < declarations.size()) {
+    size_t end = declarations.find(';', pos);
+    if (end == string::npos)
+      end = declarations.size();
+    const string declaration = declarations.substr(pos, end - pos);
+    const size_t colon = declaration.find(':');
+    if (colon != string::npos && Trim(declaration.substr(0, colon)) == property)
+      result = ShrinkSpace(Trim(declaration.substr(colon + 1)).c_str());  // the last declaration wins
+    pos = end + 1;
+  }
+  return result;
+}
+
 // Check the parent and ancestor of the given node if the attribute is an override
 bool IsOverride(pugi::xml_node node, const char* name, const string& value) {
   for (pugi::xml_node n = node.parent(); n; n = n.parent()) {
-    pugi::xml_attribute n_attr = n.attribute(name);
-    // Stop at the first parent that has the same attribute, we can safely remove the attribute in the current node if
+    // A style property beats the presentation attribute of the same element.
+    std::optional<string> inherited = StyleProperty(n.attribute("style").value(), name);
+    if (!inherited) {
+      pugi::xml_attribute n_attr = n.attribute(name);
+      if (!n_attr.empty())
+        inherited = n_attr.value();
+    }
+    // Stop at the first parent that sets the property, we can safely remove the attribute in the current node if
     // this parent has the same value, even if there's another parent higher up in the tree which has a different value
     // for this attribute (in which case we won't be able to remove the default attribute in this parent).
-    if (!n_attr.empty()) {
-      if (n_attr.value() != value)
+    if (inherited) {
+      if (*inherited != value)
         return true;
       break;
     }
   }
   return false;
+}
+
+// On these elements an absent x or y means "continue from the current text position", not 0.
+bool IsPositionedTextElement(const char* name) {
+  return strcmp(name, "tspan") == 0 || strcmp(name, "tref") == 0 || strcmp(name, "altGlyph") == 0;
+}
+
+// Style sheets (<style>, <?xml-stylesheet?>) can set properties on any element, so an ancestor's computed value is
+// unknown and no explicit default can be assumed redundant.
+bool HasStyleSheet(const pugi::xml_document& doc) {
+  return doc.find_node([](pugi::xml_node n) {
+    return (n.type() == pugi::node_element && strcmp(n.name(), "style") == 0) ||
+           (n.type() == pugi::node_pi && strcmp(n.name(), "xml-stylesheet") == 0);
+  });
 }
 
 // Check if the given attribute is the default
@@ -264,6 +310,22 @@ void CollectReferencedIds(pugi::xml_node node, std::set<string>* ids) {
   }
   for (pugi::xml_node child : node.children())
     CollectReferencedIds(child, ids);
+}
+
+// Ids referenced as url(#id) (fill, mask, clip-path, marker-*, filter, ...) in any attribute, including style.
+void CollectUrlReferencedIds(pugi::xml_node node, std::set<string>* ids) {
+  for (pugi::xml_attribute attr : node.attributes()) {
+    const string value = attr.value();
+    for (size_t pos = value.find("url("); pos != string::npos; pos = value.find("url(", pos + 4)) {
+      size_t p = value.find_first_not_of(" \t\r\n'\"", pos + 4);
+      if (p == string::npos || value[p] != '#')
+        continue;
+      const size_t end = value.find_first_of(" \t\r\n'\")", p + 1);
+      ids->insert(value.substr(p + 1, end == string::npos ? string::npos : end - p - 1));
+    }
+  }
+  for (pugi::xml_node child : node.children())
+    CollectUrlReferencedIds(child, ids);
 }
 
 // Content that is rendered somewhere else than where it sits in the tree: inside <defs>, <symbol>, paint servers,
@@ -349,9 +411,13 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
 
     std::set<string> referenced_ids;
     CollectReferencedIds(doc_, &referenced_ids);
+    std::set<string> url_referenced_ids;
+    CollectUrlReferencedIds(doc_, &url_referenced_ids);
+    const bool has_style_sheet = HasStyleSheet(doc_);
 
-    TraverseElements(doc_.child("svg"), [this, &referenced_ids](pugi::xml_node node) {
+    TraverseElements(doc_.child("svg"), [&](pugi::xml_node node) {
       const bool reused_content = IsReusedContent(node, referenced_ids);
+      const bool positioned_text = IsPositionedTextElement(node.name());
       auto single_default_attrs_iter = kSingleDefaultAttributes.find(node.name());
       const map<string, string>* single_default_attrs = nullptr;
       if (single_default_attrs_iter != kSingleDefaultAttributes.end())
@@ -373,7 +439,9 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
           value.resize(value.size() - 5);
 
         // Remove default attribute
-        if (!reused_content && IsDefaultAttribute(single_default_attrs, attr.name(), value)) {
+        const bool is_position = strcmp(attr.name(), "x") == 0 || strcmp(attr.name(), "y") == 0;
+        if (!reused_content && !has_style_sheet && !(positioned_text && is_position) &&
+            IsDefaultAttribute(single_default_attrs, attr.name(), value)) {
           // Only remove it if it's not an override of a parent non-default attribute
           if (!IsOverride(node, attr.name(), value)) {
             node.remove_attribute(attr);
@@ -392,9 +460,12 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
         attr = value.c_str();
       }
 
-      // remove empty text element and container element
+      // remove empty text element and container element (unless something refers to it: an empty mask or
+      // pattern still has an effect where it is used)
       const char* name = node.name();
-      if (node.first_child() == nullptr) {
+      const char* id = node.attribute("id").value();
+      const bool referenced = id[0] && (referenced_ids.count(id) || url_referenced_ids.count(id));
+      if (node.first_child() == nullptr && !referenced) {
         if (strcmp(name, "text") == 0 || strcmp(name, "tspan") == 0 || strcmp(name, "a") == 0 ||
             strcmp(name, "defs") == 0 || strcmp(name, "g") == 0 || strcmp(name, "marker") == 0 ||
             strcmp(name, "mask") == 0 || strcmp(name, "missing-glyph") == 0 || strcmp(name, "pattern") == 0 ||
