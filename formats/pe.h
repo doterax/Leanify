@@ -128,6 +128,30 @@ class Pe : public Format {
     std::string name;
   };
 
+  // Where the headers, the relocation section and the resource section are, before and after the rewrite. The
+  // header pointers point into the output once the headers have been moved.
+  struct Layout {
+    ImageFileHeader* image_file_header = nullptr;
+    ImageOptionalHeader* optional_header = nullptr;
+    ImageDataDirectory* data_directories = nullptr;
+    ImageSectionHeader* section_table = nullptr;
+    uint32_t header_size_aligned = 0;
+    size_t header_size_leanified = 0;
+    uint32_t reloc_virtual_address = 0;
+    uint32_t reloc_raw_offset = 0;
+    uint32_t reloc_raw_size = 0;
+    uint32_t reloc_virtual_size = 0;
+    uint32_t rsrc_virtual_address = 0;
+    uint32_t rsrc_raw_offset = 0;
+    uint32_t rsrc_virtual_size = 0;
+    size_t rsrc_size_leanified = 0;
+    // bytes removed from the file so far
+    size_t pe_size_leanified = 0;
+  };
+
+  void LeanifyResources(Layout& l, size_t size_leanified, uint32_t reloc_end);
+  void UpdateSectionTableAndDirectories(const Layout& l, int rsrc_decrease_size);
+
   // Read-only checks run before anything is modified: rejects malformed headers, sections or resource trees that the
   // in-place rewrite below would read or write out of bounds, and files whose layout it cannot preserve (Authenticode
   // signature, data appended after the last section).
