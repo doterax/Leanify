@@ -213,6 +213,14 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
 
+    // Encrypted entries must be copied verbatim whatever the method: their data is ciphertext, and the CRC
+    // describes the plaintext (ZipCrypto also uses it to check the password), so it must not be recomputed.
+    if (local_header->flag & 1) {
+      memmove(p_write, p_read, local_header->compressed_size);
+      p_write += local_header->compressed_size;
+      continue;
+    }
+
     // If the method is store, just Leanify the embedded file
     // don't try to change it to deflate, it might break some file.
     if (local_header->compression_method == 0) {
