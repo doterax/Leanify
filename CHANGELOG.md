@@ -20,6 +20,8 @@
 
 + Default maximum depth is 32, and decompressed data is limited per input file (zip bombs).
 
++ Fast mode (`-f`) no longer truncates JPEG files to 0 bytes (present since 2018).
+
 + Exit code is non-zero when a file cannot be read or written or a path does not exist.
 
 + Paths: wildcard patterns (`*`, `?`, `[...]`, `**`) work on every platform, also when quoted; non-ASCII paths

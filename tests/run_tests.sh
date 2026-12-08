@@ -8,6 +8,8 @@
 # Tests:
 #   1. Determinism: leanify produces identical output on two independent runs
 #   2. Correctness: output matches the pre-computed expected results in tests/output
+#   3. JSON lossy mode: tests/output_lossy after --json-lossy 1e-6
+#   4. Fast mode sanity: -f never empties, grows or truncates a file
 #
 set -euo pipefail
 
@@ -239,6 +241,44 @@ if [ -d "$LOSSY_EXPECTED_DIR" ]; then
     fi
     echo ""
 fi
+
+# --- Test 4: Fast mode sanity ---
+# Fast mode takes other code paths (no recompression). Its output is not pinned by golden files, but it must never
+# lose data: every non-empty input stays non-empty and never grows, and a JPEG keeps its first and last two bytes
+# (SOI, and EOI or whatever trailing data the input ends with).
+echo "=== Test: Fast mode sanity (-f) ==="
+FAST_TEMP="$TEMP_BASE/fast"
+mkdir -p "$FAST_TEMP"
+cp -r "$INPUT_DIR"/. "$FAST_TEMP"/
+"$LEANIFY" -f -q "$(to_native "$FAST_TEMP")" >/dev/null 2>&1 || true
+FAST_OK=true
+for f in "$INPUT_DIR"/*; do
+    [ -f "$f" ] || continue
+    fname="$(basename "$f")"
+    in_size=$(wc -c < "$f" | tr -d ' ')
+    out_size=$(wc -c < "$FAST_TEMP/$fname" | tr -d ' ')
+    if [ "$in_size" -gt 0 ] && [ "$out_size" -eq 0 ]; then
+        echo "  FAIL: $fname became empty"
+        FAST_OK=false
+    elif [ "$out_size" -gt "$in_size" ]; then
+        echo "  FAIL: $fname grew ($in_size -> $out_size)"
+        FAST_OK=false
+    elif [[ "$fname" == *.jpg ]] && \
+         { [ "$(head -c 2 "$FAST_TEMP/$fname" | od -An -tx1)" != "$(head -c 2 "$f" | od -An -tx1)" ] || \
+           [ "$(tail -c 2 "$FAST_TEMP/$fname" | od -An -tx1)" != "$(tail -c 2 "$f" | od -An -tx1)" ]; }; then
+        echo "  FAIL: $fname is no longer a complete JPEG"
+        FAST_OK=false
+    else
+        echo "  OK:   $fname"
+    fi
+done
+if $FAST_OK; then
+    echo "PASSED: Fast mode sanity test"
+else
+    echo "FAILED: Fast mode sanity test"
+    FAILED=1
+fi
+echo ""
 
 # --- Summary ---
 if [ "$FAILED" -eq 0 ]; then

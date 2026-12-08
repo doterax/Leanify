@@ -176,7 +176,8 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
     CompressJpeg(&srcinfo, coef_arrays, true, srcinfo.arith_code || GetOptions().jpeg.force_arithmetic_coding,
                  GetOptions().jpeg.keep_all_metadata || GetOptions().jpeg.keep_exif, GetOptions().jpeg.keep_all_metadata || GetOptions().keep_icc_profile, &baseline_buffer,
                  &baseline_size);
-    if (baseline_size < outsize) {
+    // In fast mode there is no progressive result yet (outbuffer is null, outsize 0).
+    if (!outbuffer || baseline_size < outsize) {
       free(outbuffer);
       outbuffer = baseline_buffer;
       outsize = baseline_size;
@@ -206,7 +207,7 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
 
   fp_ -= size_leanified;
   // use mozjpeg result if it's smaller than original
-  if (outsize < size_) {
+  if (outbuffer && outsize > 0 && outsize < size_) {
     memcpy(fp_, outbuffer, outsize);
     size_ = outsize;
   } else {
