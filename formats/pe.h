@@ -128,6 +128,12 @@ class Pe : public Format {
     std::string name;
   };
 
+  // Read-only checks run before anything is modified: rejects malformed headers, sections or resource trees that the
+  // in-place rewrite below would read or write out of bounds, and files whose layout it cannot preserve (Authenticode
+  // signature, data appended after the last section).
+  bool IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header) const;
+  bool IsResourceDirectoryValid(const uint8_t* rsrc, uint32_t rsrc_size, uint32_t dir_offset, int depth) const;
+
   // decrease RVA inside rsrc section
   void TraverseRSRC(ImageResourceDirectory* res_dir, std::string name = "", const uint32_t move_size = 0);
   bool IsRSRCValid(uint32_t rsrc_virtual_address, uint32_t rsrc_virtual_size);

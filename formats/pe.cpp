@@ -28,6 +28,12 @@ const string resource_types[] = {
 }  // namespace
 
 size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
+  // e_lfanew lives at 0x3C in the DOS header
+  if (size_ < 0x40) {
+    cerr << "Not a valid PE file." << endl;
+    return Format::Leanify(size_leanified);
+  }
+
   uint32_t pe_header_offset = *(uint32_t*)(fp_ + 0x3C);
   ImageFileHeader* image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ + pe_header_offset + 4);
   ImageOptionalHeader* optional_header =
@@ -49,6 +55,11 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
 
   if (optional_header->Subsystem == 1) {
     VerbosePrint(".sys (driver file) detected, skip.");
+    return Format::Leanify(size_leanified);
+  }
+
+  // Everything below rewrites the file in place, so every structure it touches is validated first.
+  if (!IsSafeToModify(image_file_header, optional_header)) {
     return Format::Leanify(size_leanified);
   }
 
@@ -100,8 +111,10 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
   uint32_t rsrc_virtual_size = 0;
 
   // 0x2000: IMAGE_FILE_DLL
-  // only remove reloc section if it's not dll
-  if (!(image_file_header->Characteristics & 0x2000)) {
+  // 0x0040: IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE
+  // only remove reloc section if it's not dll and the image does not opt into ASLR: without relocations the loader
+  // cannot rebase it, which disables ASLR or, with mandatory ASLR, stops the image from loading at all.
+  if (!(image_file_header->Characteristics & 0x2000) && !(optional_header->DllCharacteristics & 0x0040)) {
     // set IMAGE_FILE_RELOCS_STRIPPED
     image_file_header->Characteristics |= 0x0001;
   }
@@ -432,6 +445,98 @@ bool Pe::IsRSRCValid(uint32_t rsrc_virtual_address, uint32_t rsrc_virtual_size) 
     if (prev_end > offset)
       return false;
     prev_end = offset + size;
+  }
+  return true;
+}
+
+bool Pe::IsResourceDirectoryValid(const uint8_t* rsrc, uint32_t rsrc_size, uint32_t dir_offset, int depth) const {
+  // The resource tree normally has 3 levels (type / name / language); anything much deeper is malformed or a cycle.
+  if (depth > 8)
+    return false;
+  if (static_cast<uint64_t>(dir_offset) + sizeof(ImageResourceDirectory) > rsrc_size)
+    return false;
+  const auto* dir = reinterpret_cast<const ImageResourceDirectory*>(rsrc + dir_offset);
+  uint64_t num_entries = static_cast<uint64_t>(dir->NumberOfNamedEntries) + dir->NumberOfIdEntries;
+  uint64_t entries_offset = static_cast<uint64_t>(dir_offset) + sizeof(ImageResourceDirectory);
+  if (entries_offset + num_entries * sizeof(ImageResourceDirectoryEntry) > rsrc_size)
+    return false;
+  const auto* entries = reinterpret_cast<const ImageResourceDirectoryEntry*>(rsrc + entries_offset);
+  for (uint64_t i = 0; i < num_entries; i++) {
+    const ImageResourceDirectoryEntry& entry = entries[i];
+    if (entry.NameIsString) {
+      if (static_cast<uint64_t>(entry.NameOffset) + 2 > rsrc_size)
+        return false;
+      uint16_t len;
+      memcpy(&len, rsrc + entry.NameOffset, sizeof(len));
+      if (static_cast<uint64_t>(entry.NameOffset) + 2 + len * 2ull > rsrc_size)
+        return false;
+    }
+    if (entry.DataIsDirectory) {
+      // A subdirectory always lies after its parent's entries; requiring that also rules out cycles.
+      if (entry.OffsetToDirectory < entries_offset + num_entries * sizeof(ImageResourceDirectoryEntry))
+        return false;
+      if (!IsResourceDirectoryValid(rsrc, rsrc_size, entry.OffsetToDirectory, depth + 1))
+        return false;
+    } else if (static_cast<uint64_t>(entry.OffsetToData) + sizeof(ImageResourceDataEntry) > rsrc_size) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool Pe::IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header) const {
+  const bool pe32 = optional_header->Magic == 0x10B;
+  const uint32_t data_directories_offset = pe32 ? 0x60 : 0x70;
+  const uint32_t num_data_dir = *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(optional_header) +
+                                                                  data_directories_offset - 4);
+  // Leanify() uses directory 1 (import), 2 (resource), 4 (security) and 5 (base relocation).
+  if (num_data_dir < 6 ||
+      data_directories_offset + 6 * sizeof(ImageDataDirectory) > image_file_header->SizeOfOptionalHeader) {
+    VerbosePrint("PE has too few data directories, skip.");
+    return false;
+  }
+  const auto* data_directories = reinterpret_cast<const ImageDataDirectory*>(
+      reinterpret_cast<const uint8_t*>(optional_header) + data_directories_offset);
+
+  // The certificate table is addressed by file offset and covers a hash of the file: any change invalidates it.
+  if (data_directories[4].VirtualAddress != 0 && data_directories[4].Size != 0) {
+    VerbosePrint("PE is signed (Authenticode), skip.");
+    return false;
+  }
+
+  if (optional_header->SizeOfHeaders > size_) {
+    VerbosePrint("PE SizeOfHeaders out of range, skip.");
+    return false;
+  }
+
+  const auto* section_table = reinterpret_cast<const ImageSectionHeader*>(
+      reinterpret_cast<const uint8_t*>(optional_header) + image_file_header->SizeOfOptionalHeader);
+  uint64_t raw_end = optional_header->SizeOfHeaders;
+  const ImageSectionHeader* rsrc_section = nullptr;
+  for (int i = 0; i < image_file_header->NumberOfSections; i++) {
+    const ImageSectionHeader& section = section_table[i];
+    uint64_t end = static_cast<uint64_t>(section.PointerToRawData) + section.SizeOfRawData;
+    if (section.SizeOfRawData && end > size_) {
+      VerbosePrint("PE section out of file range, skip.");
+      return false;
+    }
+    if (section.SizeOfRawData && end > raw_end)
+      raw_end = end;
+    if (data_directories[2].VirtualAddress && section.VirtualAddress == data_directories[2].VirtualAddress)
+      rsrc_section = &section;
+  }
+
+  // Data after the last section (installer payloads, self-extracting archives, COFF symbol tables) is often located
+  // through absolute file offsets stored elsewhere; moving it would break the file.
+  if (raw_end < size_) {
+    VerbosePrint("PE has data appended after the last section, skip.");
+    return false;
+  }
+
+  if (rsrc_section && rsrc_section->SizeOfRawData &&
+      !IsResourceDirectoryValid(fp_ + rsrc_section->PointerToRawData, rsrc_section->SizeOfRawData, 0, 0)) {
+    VerbosePrint("PE resource directory is malformed, skip.");
+    return false;
   }
   return true;
 }
