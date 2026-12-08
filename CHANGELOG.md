@@ -22,6 +22,11 @@
 
 + Fast mode (`-f`) no longer truncates JPEG files to 0 bytes (present since 2018).
 
++ Uncompressed SWF files inside archives are no longer corrupted when recompression does not help; a vCard photo
+  line without a `:` at the end of the file no longer makes the result one byte larger.
+
++ Warnings and verbose output from parallel workers (`-p`) no longer interleave within a line.
+
 + Exit code is non-zero when a file cannot be read or written or a path does not exist.
 
 + Paths: wildcard patterns (`*`, `?`, `[...]`, `**`) work on every platform, also when quoted; non-ASCII paths
