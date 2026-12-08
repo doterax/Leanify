@@ -1,7 +1,9 @@
 #include "main.h"
 
+#include <cctype>
 #include <climits>
 #include <csignal>
+#include <cstdio>
 #include <cstdlib>
 #include <atomic>
 #include <filesystem>
@@ -99,6 +101,27 @@ std::string BuildSize(size_t size) {
 }
 
 
+// Everything that can change Leanify's output for a given input must be part of the library key, otherwise a result
+// produced with other options (or by another version) would be reused.
+std::string BuildLibraryTag(const std::filesystem::path& file_path) {
+  // Formats are partly chosen by file extension (HTML/JS/CSS, JSON, VCF, MIME).
+  std::string ext = file_path.extension().string();
+  for (auto& c : ext)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+
+  char tolerance[32];
+  // %.17g round-trips every double, unlike std::to_string which prints 1e-7 as "0.000000".
+  snprintf(tolerance, sizeof(tolerance), "%.17g", json_lossy_tolerance);
+
+  std::ostringstream tag;
+  tag << "v=" VERSION_STR << ";ext=" << ext << ";i=" << iterations << ";d=" << max_depth << ";fast=" << is_fast
+      << ";png_lossy_transparent=" << zopflipng_lossy_transparent << ";keep_exif=" << Jpeg::keep_exif_
+      << ";keep_icc=" << Jpeg::keep_icc_profile_ << ";jpeg_keep_all=" << Jpeg::keep_all_metadata_
+      << ";jpeg_arithmetic=" << Jpeg::force_arithmetic_coding_ << ";zip_deflate=" << Zip::force_deflate_
+      << ";json_lossy=" << tolerance;
+  return tag.str();
+}
+
 int ProcessFile(const std::filesystem::path& file_path) {
   std::string filename = file_path.string();
 
@@ -115,14 +138,7 @@ int ProcessFile(const std::filesystem::path& file_path) {
   size_t original_size = data.size();
 
   size_t new_size(0);
-  string libraryTag = ToString(iterations) + (zopflipng_lossy_transparent ? "lossy" : "lossless") +
-                      (is_fast ? "no_zopflipng" : "zopflipng");
-  {
-    std::string ext = file_path.extension().string();
-    for (auto& c : ext) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
-    if (ext == ".JSON")
-      libraryTag += "json" + std::to_string(json_lossy_tolerance);
-  }
+  const string libraryTag = BuildLibraryTag(file_path);
 
   bool reusedFromLibrary = false;
   auto libraryEntry = Library::GetEntry(data.data(), original_size, libraryTag.c_str());
