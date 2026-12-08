@@ -111,7 +111,10 @@ bool GetCDHeaders(const uint8_t* fp, size_t size, const EOCD& eocd, size_t zip_o
     // the local header must agree with the central directory about the data size.
     if (!(local_header.flag & 8) && local_header.compressed_size != cd_header.compressed_size)
       return false;
-    if (LocalEntryEnd(local_offset, local_header, cd_header) > size)
+    // It must also end before the central directory: the rewrite writes a new central directory right after the last
+    // entry, so an entry reaching into the old one would make the result larger than the input.
+    const uint64_t entry_end = LocalEntryEnd(local_offset, local_header, cd_header);
+    if (entry_end > size || entry_end > static_cast<uint64_t>(base_offset) + eocd.cd_offset)
       return false;
     // Check if file name matches.
     if (local_header.filename_len != cd_header.filename_len ||
@@ -326,6 +329,8 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
     p_read += header_size;
     p_write += header_size;
 
+    // Cannot happen: GetCDHeaders checked that every entry ends before the central directory, which comes before
+    // p_end. Kept as a guard, since everything written so far could not be undone.
     if (p_read + local_header->compressed_size > p_end) {
       LogError("Compressed size too large: ", local_header->compressed_size);
       break;
