@@ -272,6 +272,19 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
 
   fp_ -= size_leanified;
 
+  // Used when recompression does not pay off. Compressed input is still intact in fp_, but uncompressed input has
+  // already been rewritten in place (tags compacted), so it must be written out as such, with its new length.
+  auto keep_uncompressed_or_original = [&]() {
+    if (compression == 'F') {
+      memmove(fp_, fp_ + size_leanified, 4);
+      size_ = in_len + 8;
+      *(uint32_t*)(fp_ + 4) = static_cast<uint32_t>(size_);
+      memmove(fp_ + 8, in_buffer, in_len);
+    } else {
+      memmove(fp_, fp_ + size_leanified, size_);
+    }
+  };
+
   if (version >= 13) {
     // compress with LZMA
     vector<uint8_t> lzma_data;
@@ -296,7 +309,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
 
       memcpy(fp_ + 12, lzma_data.data(), lzma_data.size());
     } else {
-      memmove(fp_, fp_ + size_leanified, size_);
+      keep_uncompressed_or_original();
     }
   } else {
     // compress with deflate
@@ -321,7 +334,7 @@ size_t Swf::Leanify(size_t size_leanified /*= 0*/) {
 
       memcpy(fp_ + 8, out_buffer, new_size);
     } else {
-      memmove(fp_, fp_ + size_leanified, size_);
+      keep_uncompressed_or_original();
     }
     free(out_buffer);
   }
