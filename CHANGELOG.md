@@ -22,6 +22,10 @@
 
 + Exit code is non-zero when a file cannot be read or written or a path does not exist.
 
++ Paths: wildcard patterns (`*`, `?`, `[...]`, `**`) work on every platform, also when quoted; non-ASCII paths
+  given on the Windows command line no longer crash; an unreadable subdirectory is reported and skipped instead of
+  aborting the run; a file given twice (or via hard links) is processed once; junction loops are not followed.
+
 + Build: requires C++20 (gcc 11+, clang 12+, Visual Studio 2019 16.11+). Updated Taskflow to 4.1.0 and
   LodePNG to 20261207; zopfli/zopflipng are unchanged (already the latest fork sources).
 

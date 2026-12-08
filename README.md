@@ -274,6 +274,20 @@ Usage: leanify [options] paths
                                   compressed files. Set * for a temp folder.
 ```
 
+Each path can be a file, a directory (processed recursively; symlinks and junctions inside it are not followed) or,
+if no such path exists, a wildcard pattern. This matters on Windows, where `cmd` does not expand wildcards, and for
+quoted patterns everywhere:
+
+```
+leanify "photos\*.jpg"          # * and ? match within one name
+leanify "site/**/*.png"         # ** matches any number of directories
+leanify "icons/[a-f]*.ico"      # character classes, [!...] negates
+```
+
+Matching is case-insensitive on Windows. On Linux and macOS, as in a shell, wildcards do not match names starting
+with a dot unless the pattern does. A file named by several arguments, or reachable through several hard links, is
+processed once.
+
 
 ## Compiling
 
