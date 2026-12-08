@@ -100,19 +100,26 @@ size_t LeanifyTags(uint8_t* in_buffer, uint32_t in_len, int depth) {
       break;
     }
 
+    // Moves the tag's content down unchanged (also for tags too short to be what their type says).
+    auto copy_tag = [&]() { memmove(p - tag_size_leanified, p, tag_length); };
+
     switch (tag_type) {
       // DefineBitsLossless
       case 20:
       // DefineBitsLossless2
       case 36: {
         VerbosePrint("DefineBitsLossless tag found.");
-        if (3 > tag_length) {
+        // CharacterId (2), BitmapFormat (1), BitmapWidth (2), BitmapHeight (2), and for colour-mapped images
+        // (BitmapFormat 3) BitmapColorTableSize (1); the zlib stream follows.
+        if (tag_length < 3) {
           VerbosePrint("SWF tag too short: ", tag_length);
+          copy_tag();
           break;
         }
-        size_t header_size = 7 + (p[3] == 3);
+        size_t header_size = 7 + (p[2] == 3);
         if (header_size > tag_length) {
           VerbosePrint("SWF tag too short: ", tag_length);
+          copy_tag();
           break;
         }
         memmove(p - tag_size_leanified, p, header_size);
@@ -127,8 +134,9 @@ size_t LeanifyTags(uint8_t* in_buffer, uint32_t in_len, int depth) {
       // DefineBitsJPEG2
       case 21: {
         VerbosePrint("DefineBitsJPEG2 tag found.");
-        if (2 > tag_length) {
+        if (tag_length < 2) {
           VerbosePrint("SWF tag too short: ", tag_length);
+          copy_tag();
           break;
         }
         // copy id
@@ -141,24 +149,25 @@ size_t LeanifyTags(uint8_t* in_buffer, uint32_t in_len, int depth) {
         tag_size_leanified += tag_length - 2 - new_size;
         break;
       }
-      // DefineBitsJPEG3
+      // DefineBitsJPEG3: CharacterId (2), AlphaDataOffset (4)
       case 35:
-      // DefineBitsJPEG4
+      // DefineBitsJPEG4: CharacterId (2), AlphaDataOffset (4), DeblockParam (2)
       case 90: {
         size_t header_size = tag_type == 90 ? 8 : 6;
         VerbosePrint("DefineBitsJPEG", header_size / 2, " tag found.");
         if (header_size > tag_length) {
           VerbosePrint("SWF tag too short: ", tag_length);
+          copy_tag();
           break;
         }
-        // copy id
-        WriteLE16(p - tag_size_leanified, ReadLE16(p));
-
         uint32_t img_size = ReadLE32(p + 2);
         if (img_size > tag_length || header_size + img_size > tag_length) {
           VerbosePrint("SWF tag too short: ", tag_length);
+          copy_tag();
           break;
         }
+        // Move the whole header (read img_size first: the move may overwrite it), then fix AlphaDataOffset.
+        memmove(p - tag_size_leanified, p, header_size);
 
         // Leanify embedded image
         size_t new_img_size = LeanifyFile(p + header_size, img_size, tag_size_leanified, "", depth + 1);
@@ -180,10 +189,12 @@ size_t LeanifyTags(uint8_t* in_buffer, uint32_t in_len, int depth) {
         break;
       // FileAttributes
       case 69:
-        *p &= ~(1 << 4);  // set HasMetadata bit to 0
-        // Fall through.
+        if (tag_length >= 1)
+          *p &= ~(1 << 4);  // set HasMetadata bit to 0
+        copy_tag();
+        break;
       default:
-        memmove(p - tag_size_leanified, p, tag_length);
+        copy_tag();
     }
     p += tag_length;
   }
