@@ -26,7 +26,17 @@
 #include <unistd.h>
 #endif
 
+// CLI11 converts UTF-8 with std::wstring_convert, which newer libc++ marks deprecated (an error with -Werror, e.g.
+// Xcode 26). Its fallback without <codecvt> needs a UTF-8 C locale, which the MinGW runtime does not have, so keep
+// codecvt and silence the warning for this header only.
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 #include <CLI/CLI11.hpp>
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 #include <taskflow/taskflow.hpp>
 
 #include "file_collector.h"
