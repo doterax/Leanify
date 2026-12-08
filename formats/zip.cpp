@@ -141,6 +141,132 @@ bool GetCDHeaders(const uint8_t* fp, size_t size, const EOCD& eocd, size_t zip_o
   return true;
 }
 
+// Finds the end of central directory record and reads the central directory it points to. A ZIP may contain the
+// EOCD signature by chance (in a comment or in stored data), so candidates are tried from the end of the file until
+// one whose central directory checks out. |data_end| is set to the end of the region the entries must lie in: the
+// end of the file, or the first rejected EOCD candidate after the accepted one.
+bool FindCentralDirectory(const uint8_t* fp, size_t size, size_t zip_offset, EOCD* eocd, vector<CDHeader>* cd_headers,
+                          size_t* base_offset, const uint8_t** data_end) {
+  const uint8_t* p_end = fp + size;
+  // smallest possible location of EOCD if there's a 64K comment
+  const uint8_t* p_searchstart = std::max(fp, p_end - 65535 - sizeof(eocd->magic));
+  const uint8_t* p_eocd = nullptr;
+  while (true) {
+    if (p_eocd != nullptr) {
+      LogError("Warning: Found EOCD at 0x", std::hex, p_eocd - fp, std::dec, ", but it's invalid.");
+      p_end = p_eocd;
+    }
+    p_eocd = std::find_end(p_searchstart, p_end, eocd->magic, std::end(eocd->magic));
+    if (p_eocd == p_end) {
+      LogError("EOCD not found!");
+      return false;
+    }
+
+    if (p_eocd + sizeof(EOCD) > p_end)
+      continue;
+
+    memcpy(eocd, p_eocd, sizeof(EOCD));
+    const uint8_t* cd_end = fp + eocd->cd_offset + eocd->cd_size;
+    if (cd_end > p_eocd)
+      continue;
+
+    // Try to get all CD headers using this EOCD, if everything checks out then proceed.
+    if (GetCDHeaders(fp, size, *eocd, zip_offset, cd_headers, base_offset)) {
+      *data_end = p_end;
+      return true;
+    }
+  }
+}
+
+// Records an entry's new data in both of its headers.
+void SetEntryData(LocalHeader* local_header, CDHeader* cd_header, uint32_t crc32, uint32_t compressed_size,
+                  uint32_t uncompressed_size) {
+  cd_header->crc32 = local_header->crc32 = crc32;
+  cd_header->compressed_size = local_header->compressed_size = compressed_size;
+  cd_header->uncompressed_size = local_header->uncompressed_size = uncompressed_size;
+}
+
+void SetEntryMethod(LocalHeader* local_header, CDHeader* cd_header, uint16_t method) {
+  cd_header->compression_method = local_header->compression_method = method;
+}
+
+// Writes the leanified data of one entry to |p_write| (its input is at |p_read|, at or after |p_write|) and updates
+// both headers. The entry then occupies local_header->compressed_size bytes at |p_write|.
+void LeanifyEntryData(LocalHeader* local_header, CDHeader* cd_header, uint8_t* p_read, uint8_t* p_write,
+                      const string& filename, int depth) {
+  // Encrypted entries must be copied verbatim whatever the method: their data is ciphertext, and the CRC
+  // describes the plaintext (ZipCrypto also uses it to check the password), so it must not be recomputed.
+  if (local_header->flag & 1) {
+    memmove(p_write, p_read, local_header->compressed_size);
+    return;
+  }
+
+  // If the method is store, just Leanify the embedded file
+  // don't try to change it to deflate, it might break some file.
+  if (local_header->compression_method == 0) {
+    // method is store
+    if (local_header->compressed_size) {
+      uint32_t new_size = LeanifyFile(p_read, local_header->compressed_size, p_read - p_write, filename, depth + 1);
+      SetEntryData(local_header, cd_header, lodepng_crc32(p_write, new_size), new_size, new_size);
+      if (GetOptions().zip.force_deflate) {
+        MallocBuffer deflated = ZopfliDeflateRaw(p_write, new_size);
+        if (deflated.size < new_size) {
+          // switch to deflate
+          SetEntryMethod(local_header, cd_header, 8);
+          cd_header->compressed_size = local_header->compressed_size = static_cast<uint32_t>(deflated.size);
+          memcpy(p_write, deflated.get(), deflated.size);
+        }
+      }
+    }
+    return;
+  }
+
+  // If unsupported compression method or fast mode, just move it.
+  if (local_header->compression_method != 8 || GetOptions().fast) {
+    memmove(p_write, p_read, local_header->compressed_size);
+    return;
+  }
+
+  // Switch from deflate to store for empty file.
+  if (local_header->uncompressed_size == 0) {
+    SetEntryMethod(local_header, cd_header, 0);
+    cd_header->compressed_size = local_header->compressed_size = 0;
+    return;
+  }
+
+  // decompress
+  MallocBuffer decompressed;
+  if (!Inflate(p_read, local_header->compressed_size, /*zlib=*/false, &decompressed) ||
+      decompressed.size != local_header->uncompressed_size ||
+      local_header->crc32 != lodepng_crc32(decompressed.get(), local_header->uncompressed_size)) {
+    LogError("Decompression failed or CRC32 mismatch, skipping this file.");
+    memmove(p_write, p_read, local_header->compressed_size);
+    return;
+  }
+
+  // Leanify uncompressed file
+  uint8_t* const decompress_buf = decompressed.get();
+  uint32_t new_uncomp_size = LeanifyFile(decompress_buf, decompressed.size, 0, filename, depth + 1);
+
+  // recompress
+  MallocBuffer compressed = ZopfliDeflateRaw(decompress_buf, new_uncomp_size);
+  const uint32_t new_comp_size = static_cast<uint32_t>(compressed.size);
+
+  // switch to store if deflate makes file larger
+  if (new_uncomp_size <= new_comp_size && new_uncomp_size <= local_header->compressed_size) {
+    SetEntryMethod(local_header, cd_header, 0);
+    SetEntryData(local_header, cd_header, lodepng_crc32(decompress_buf, new_uncomp_size), new_uncomp_size,
+                 new_uncomp_size);
+    memcpy(p_write, decompress_buf, new_uncomp_size);
+  } else if (new_comp_size < local_header->compressed_size) {
+    SetEntryData(local_header, cd_header, lodepng_crc32(decompress_buf, new_uncomp_size), new_comp_size,
+                 new_uncomp_size);
+    memcpy(p_write, compressed.get(), new_comp_size);
+  } else {
+    memmove(p_write, p_read, local_header->compressed_size);
+  }
+}
+
 }  // namespace
 
 size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
@@ -154,37 +280,11 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
   // The offset that all the offsets in the zip file based on (relative to).
   // Should be 0 by default except when we detected that the input file has a base offset.
   size_t base_offset = 0;
-
   EOCD eocd;
   vector<CDHeader> cd_headers;
-  uint8_t* p_end = fp_ + size_;
-  // smallest possible location of EOCD if there's a 64K comment
-  uint8_t* p_searchstart = std::max(fp_, p_end - 65535 - sizeof(eocd.magic));
-  uint8_t* p_eocd = nullptr;
-  while (true) {
-    if (p_eocd != nullptr) {
-      LogError("Warning: Found EOCD at 0x", std::hex, p_eocd - fp_, std::dec, ", but it's invalid.");
-      p_end = p_eocd;
-    }
-    p_eocd = std::find_end(p_searchstart, p_end, eocd.magic, std::end(eocd.magic));
-    if (p_eocd == p_end) {
-      LogError("EOCD not found!");
-      return Format::Leanify(size_leanified);
-    }
-
-    if (p_eocd + sizeof(EOCD) > p_end)
-      continue;
-
-    memcpy(&eocd, p_eocd, sizeof(EOCD));
-    uint8_t* cd_end = fp_ + eocd.cd_offset + eocd.cd_size;
-    if (cd_end > p_eocd)
-      continue;
-
-    // Try to get all CD headers using this EOCD, if everything checks out then proceed.
-    if (GetCDHeaders(fp_, size_, eocd, zip_offset, &cd_headers, &base_offset)) {
-      break;
-    }
-  }
+  const uint8_t* p_end = nullptr;
+  if (!FindCentralDirectory(fp_, size_, zip_offset, &eocd, &cd_headers, &base_offset, &p_end))
+    return Format::Leanify(size_leanified);
 
   uint8_t* fp_w = fp_ - size_leanified;
   uint8_t* fp_w_base = fp_w + base_offset;
@@ -231,85 +331,7 @@ size_t Zip::Leanify(size_t size_leanified /*= 0*/) {
       break;
     }
 
-    // Encrypted entries must be copied verbatim whatever the method: their data is ciphertext, and the CRC
-    // describes the plaintext (ZipCrypto also uses it to check the password), so it must not be recomputed.
-    if (local_header->flag & 1) {
-      memmove(p_write, p_read, local_header->compressed_size);
-      p_write += local_header->compressed_size;
-      continue;
-    }
-
-    // If the method is store, just Leanify the embedded file
-    // don't try to change it to deflate, it might break some file.
-    if (local_header->compression_method == 0) {
-      // method is store
-      if (local_header->compressed_size) {
-        uint32_t new_size = LeanifyFile(p_read, local_header->compressed_size, p_read - p_write, filename, depth_ + 1);
-        cd_header.crc32 = local_header->crc32 = lodepng_crc32(p_write, new_size);
-        cd_header.compressed_size = local_header->compressed_size = new_size;
-        cd_header.uncompressed_size = local_header->uncompressed_size = new_size;
-        if (GetOptions().zip.force_deflate) {
-          MallocBuffer deflated = ZopfliDeflateRaw(p_write, new_size);
-          if (deflated.size < new_size) {
-            // switch to deflate
-            cd_header.compression_method = local_header->compression_method = 8;
-            cd_header.compressed_size = local_header->compressed_size = static_cast<uint32_t>(deflated.size);
-            memcpy(p_write, deflated.get(), deflated.size);
-          }
-        }
-        p_write += local_header->compressed_size;
-      }
-      continue;
-    }
-
-    // If unsupported compression method or fast mode or encrypted, just move it.
-    if (local_header->compression_method != 8 || GetOptions().fast || local_header->flag & 1) {
-      memmove(p_write, p_read, local_header->compressed_size);
-      p_write += local_header->compressed_size;
-      continue;
-    }
-
-    // Switch from deflate to store for empty file.
-    if (local_header->uncompressed_size == 0) {
-      cd_header.compression_method = local_header->compression_method = 0;
-      cd_header.compressed_size = local_header->compressed_size = 0;
-      continue;
-    }
-
-    // decompress
-    MallocBuffer decompressed;
-    if (!Inflate(p_read, local_header->compressed_size, /*zlib=*/false, &decompressed) ||
-        decompressed.size != local_header->uncompressed_size ||
-        local_header->crc32 != lodepng_crc32(decompressed.get(), local_header->uncompressed_size)) {
-      LogError("Decompression failed or CRC32 mismatch, skipping this file.");
-      memmove(p_write, p_read, local_header->compressed_size);
-      p_write += local_header->compressed_size;
-      continue;
-    }
-
-    // Leanify uncompressed file
-    uint8_t* const decompress_buf = decompressed.get();
-    uint32_t new_uncomp_size = LeanifyFile(decompress_buf, decompressed.size, 0, filename, depth_ + 1);
-
-    // recompress
-    MallocBuffer compressed = ZopfliDeflateRaw(decompress_buf, new_uncomp_size);
-    const size_t new_comp_size = compressed.size;
-
-    // switch to store if deflate makes file larger
-    if (new_uncomp_size <= new_comp_size && new_uncomp_size <= local_header->compressed_size) {
-      cd_header.compression_method = local_header->compression_method = 0;
-      cd_header.crc32 = local_header->crc32 = lodepng_crc32(decompress_buf, new_uncomp_size);
-      cd_header.compressed_size = local_header->compressed_size = new_uncomp_size;
-      cd_header.uncompressed_size = local_header->uncompressed_size = new_uncomp_size;
-      memcpy(p_write, decompress_buf, new_uncomp_size);
-    } else if (new_comp_size < local_header->compressed_size) {
-      cd_header.crc32 = local_header->crc32 = lodepng_crc32(decompress_buf, new_uncomp_size);
-      cd_header.compressed_size = local_header->compressed_size = new_comp_size;
-      cd_header.uncompressed_size = local_header->uncompressed_size = new_uncomp_size;
-      memcpy(p_write, compressed.get(), new_comp_size);
-    } else {
-      memmove(p_write, p_read, local_header->compressed_size);
-    }
+    LeanifyEntryData(local_header, &cd_header, p_read, p_write, filename, depth_);
     p_write += local_header->compressed_size;
   }
 
