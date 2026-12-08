@@ -14,6 +14,10 @@
 #include <vector>
 
 #ifdef _WIN32
+// Windows.h defines min/max macros that break std::max in taskflow.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <Windows.h>
 #endif
 

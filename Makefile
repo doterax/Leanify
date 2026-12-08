@@ -10,7 +10,7 @@ CPPFLAGS    += -I./lib
 # Generate header dependencies (.d files) for our own sources, so that changing a header rebuilds every object that
 # includes it. Stale objects linked with LTO otherwise end up with mismatched class layouts.
 DEPFLAGS    := -MMD -MP
-CXXFLAGS    += $(CFLAGS) -std=c++17 -fno-rtti
+CXXFLAGS    += $(CFLAGS) -std=c++20 -fno-rtti
 LDFLAGS     += -flto
 
 PREFIX ?= /usr/local
