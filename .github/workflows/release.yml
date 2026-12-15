@@ -31,6 +31,28 @@ jobs:
           name: leanify-linux-x86_64
           path: leanify-linux-x86_64.tar.gz
 
+  build-linux-arm:
+    name: Linux ARM64 build
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: make -j$(nproc)
+
+      - name: Test
+        run: bash tests/run_tests.sh ./leanify
+
+      - name: Package
+        run: tar czf leanify-linux-arm64.tar.gz leanify
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: leanify-linux-arm64
+          path: leanify-linux-arm64.tar.gz
+
   build-macos-arm:
     name: macOS ARM build
     runs-on: macos-latest
@@ -176,7 +198,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [build-linux, build-macos-arm, build-macos-intel, build-windows, build-windows-arm]
+    needs: [build-linux, build-linux-arm, build-macos-arm, build-macos-intel, build-windows, build-windows-arm]
     runs-on: ubuntu-latest
 
     steps:
@@ -187,12 +209,21 @@ jobs:
         with:
           path: artifacts
 
+      # Release notes: the CHANGELOG.md section of this version ("# 0.5.0 (date)" up to the next "# ").
+      - name: Release notes
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^# "v" " {f=1; next} /^# / {if (f) exit} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "No CHANGELOG.md section for ${GITHUB_REF_NAME#v}"; exit 1; }
+          cat notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: notes.md
           generate_release_notes: true
           files: |
             artifacts/leanify-linux-x86_64/leanify-linux-x86_64.tar.gz
+            artifacts/leanify-linux-arm64/leanify-linux-arm64.tar.gz
             artifacts/leanify-macos-arm64/leanify-macos-arm64.tar.gz
             artifacts/leanify-macos-x86_64/leanify-macos-x86_64.tar.gz
             artifacts/leanify-windows-x86_64/leanify-windows-x86_64.zip
