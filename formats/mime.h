@@ -2,8 +2,8 @@
 #define FORMATS_MIME_H_
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_verbose;
 
 // Multipurpose Internet Mail Extensions
 // https://en.wikipedia.org/wiki/MIME

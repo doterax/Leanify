@@ -1,65 +1,69 @@
 #include "data_uri.h"
+#include "in_place_rewriter.h"
 
 #include <algorithm>
 #include <iostream>
 #include <string>
 
 #include "base64.h"
+#include "../log.h"
+#include "../options.h"
 
-using std::cout;
-using std::endl;
 using std::string;
 
 size_t DataURI::Leanify(size_t size_leanified /*= 0*/) {
-  uint8_t *p_read = fp_, *p_write = fp_ - size_leanified;
+  const string magic = "data:";
+  // Media types whose payload Leanify can optimize (images, WOFF fonts).
+  const string media_types[] = { "image/", "font/woff", "application/font-woff", "application/x-font-woff" };
+  const string base64_sign = ";base64,";
+  const string quote = "'\")";
+  const size_t kMaxSearchGap = 64;
 
-  while (p_read < fp_ + size_) {
-    const string magic = "data:image/";
-    uint8_t* data_magic = std::search(p_read, fp_ + size_, magic.begin(), magic.end());
-
-    if (data_magic >= fp_ + size_) {
-      memmove(p_write, p_read, fp_ + size_ - p_read);
-      p_write += fp_ + size_ - p_read;
+  InPlaceRewriter out(fp_, size_, size_leanified);
+  while (!out.done()) {
+    uint8_t* data_magic = std::search(out.read(), out.end(), magic.begin(), magic.end());
+    if (data_magic >= out.end()) {
+      out.CopyRest();
       break;
     }
-
-    const string base64_sign = ";base64,";
-    const size_t kMaxSearchGap = 64;
-    uint8_t* search_end = data_magic + magic.size() + kMaxSearchGap + base64_sign.size();
-    search_end = std::min(search_end, fp_ + size_);
-    uint8_t* start =
-        std::search(data_magic + magic.size(), search_end, base64_sign.begin(), base64_sign.end()) + base64_sign.size();
-
-    memmove(p_write, p_read, start - p_read);
-    p_write += start - p_read;
-    p_read = start;
-
-    if (p_read > search_end)
+    const uint8_t* type = data_magic + magic.size();
+    const bool known_type = std::any_of(std::begin(media_types), std::end(media_types), [&](const string& t) {
+      return static_cast<size_t>(out.end() - type) >= t.size() && std::equal(t.begin(), t.end(), type);
+    });
+    if (!known_type) {
+      out.CopyTo(data_magic + magic.size());
       continue;
+    }
 
-    const string quote = "'\")";
-    uint8_t* end = fp_ + size_;
+    uint8_t* search_end = std::min(data_magic + magic.size() + kMaxSearchGap + base64_sign.size(), out.end());
+    uint8_t* sign = std::search(data_magic + magic.size(), search_end, base64_sign.begin(), base64_sign.end());
+    if (sign == search_end) {
+      // Not base64 encoded (e.g. a URL-encoded SVG): copy up to the end of the search window and go on.
+      out.CopyTo(search_end);
+      continue;
+    }
+    uint8_t* start = sign + base64_sign.size();
+    out.CopyTo(start);
+
+    uint8_t* end = out.end();
     if (!single_mode_) {
-      end = std::find_first_of(p_read, fp_ + size_, quote.begin(), quote.end());
-      if (end >= fp_ + size_) {
-        memmove(p_write, p_read, fp_ + size_ - p_read);
-        p_write += fp_ + size_ - p_read;
+      end = std::find_first_of(start, out.end(), quote.begin(), quote.end());
+      if (end >= out.end()) {
+        out.CopyRest();
         break;
       }
     }
 
-    if (is_verbose) {
-      cout << string(reinterpret_cast<char*>(data_magic), start + 8 - data_magic) << "... found";
-      if (!single_mode_) {
-        cout << " at offset 0x" << std::hex << data_magic - fp_ << std::dec;
-      }
-      cout << endl;
+    if (GetOptions().verbose) {
+      const string found = string(reinterpret_cast<char*>(data_magic), std::min(start + 8, end) - data_magic);
+      if (single_mode_)
+        VerbosePrint(found, "... found");
+      else
+        VerbosePrint(found, "... found at offset 0x", std::hex, data_magic - fp_);
     }
-    size_t new_size = Base64(p_read, end - p_read, depth_).Leanify(p_read - p_write);
-    p_write += new_size;
-    p_read = end;
+    out.Replace(end, [this](uint8_t* p, size_t n, size_t shift) { return Base64(p, n, depth_).Leanify(shift); });
   }
   fp_ -= size_leanified;
-  size_ = p_write - fp_;
+  size_ = out.written();
   return size_;
 }

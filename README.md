@@ -1,25 +1,81 @@
 Leanify [![CI](https://github.com/doterax/Leanify/actions/workflows/ci.yml/badge.svg)](https://github.com/doterax/Leanify/actions) [![Download](https://img.shields.io/github/downloads/doterax/Leanify/total.svg)](https://github.com/doterax/Leanify/releases) [![Latest Release](https://img.shields.io/github/release/doterax/Leanify.svg)](https://github.com/doterax/Leanify/releases/latest) [![GitHub license](https://img.shields.io/github/license/doterax/Leanify.svg)](LICENSE)
 =======
 
-Leanify is a lightweight lossless file minifier/optimizer. It removes unnecessary data (debug information, comments, metadata, etc.) and recompress the file to reduce file size. It will not reduce image quality at all.
+Leanify is a lossless file minifier. It removes data a file does not need (debug information, comments, metadata
+and so on) and recompresses what is compressed, so the file gets smaller without losing image quality or content.
+It also works on files nested in other files, such as a PNG inside an APK inside a ZIP.
+
+This is the maintained fork of [JayXon/Leanify](https://github.com/JayXon/Leanify). See [What's new in this fork](#whats-new-in-this-fork)
+and the [changelog](CHANGELOG.md).
+
+
+## Download
+
+Get the latest version from the [releases page](https://github.com/doterax/Leanify/releases/latest). Each archive
+holds one executable, with no installer and no dependencies:
+
+| Platform | Archive |
+| --- | --- |
+| Windows x64 | `leanify-windows-x86_64.zip` |
+| Windows on ARM64 | `leanify-windows-arm64.zip` |
+| macOS, Apple Silicon (macOS 11+) | `leanify-macos-arm64.tar.gz` |
+| macOS, Intel (macOS 11+) | `leanify-macos-x86_64.tar.gz` |
+| Linux x86_64 (static, any distribution) | `leanify-linux-x86_64.tar.gz` |
+| Linux ARM64 (static, any distribution) | `leanify-linux-arm64.tar.gz` |
+
+Extract the archive and put `leanify` (`leanify.exe` on Windows) somewhere on your `PATH`. On macOS you may have to
+allow the downloaded binary first: `xattr -d com.apple.quarantine leanify`.
+
+To build it yourself, see [Compiling](#compiling).
+
+
+## Quick start
+
+```
+leanify image.png                     # optimize one file in place
+leanify -p photos                     # a whole directory, on all CPU cores
+leanify -o small.jpg big.jpg          # write the result to another file, keep the input
+leanify --ext-include png,jpg site    # only PNG and JPEG files under site
+leanify -l "*" -p assets              # reuse earlier results for files seen before
+```
+
+A file is only rewritten when the result is smaller. See [Usage](#usage) for every option.
 
 
 ## Features
 
-* Support recursive minifying. (e.g. a [PNG] inside an [APK] inside a [ZIP])
-* Support a wide variety of [file formats](#file-formats).
-* Lightweight, one file, under 1MB, no external dependency.
-* Everything is done in memory, no temporary files.
-* Cross-Platform, support Windows, Linux, Mac.
-* Support traverse directory recursively.
-* Ability to identify file format by its data instead of name.
+* Lossless: images look exactly the same, documents and archives keep their content (lossy JSON numbers and
+  changing the hidden colour of fully transparent PNG pixels can be turned off or on, see [Usage](#usage)).
+* Recursive: files inside containers are optimized too (e.g. a [PNG] inside an [APK] inside a [ZIP]).
+* A wide variety of [file formats](#file-formats), recognized by their content, not by their name.
+* One executable with no external dependencies, for Windows, macOS and Linux on x64 and ARM64.
+* Directories are processed recursively, and wildcard patterns work on every platform.
+* Parallel processing (`-p`) and a cache of processed files (`-l`).
+* Safe writes: a file is replaced atomically, and only when the result is smaller.
+
+
+## What's new in this fork
+
+* **Hardened against bad input.** Malformed and unusual files no longer crash Leanify or come out broken: every
+  format validates its structure before it changes anything, decompression is limited per input file (zip bombs),
+  and files that cannot be changed safely are left as they are (signed executables, JPEG with multi-picture data,
+  XML with DTD entities, …).
+* **New formats:** [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
+* **New options:** `-o` to write to another file, `--keep-mtime`, `--ext-include` / `--ext-exclude`, keeping XMP,
+  IPTC or any PNG chunk, lossy JSON numbers, and a library cache (`-l`).
+* **Fixed long-standing bugs**, several of them reported upstream: garbled animated PNGs, broken UPX executables, fast mode
+  emptying JPEG files, and more (see the [changelog](CHANGELOG.md)).
+* **Paths:** wildcard patterns, non-ASCII names on Windows, files given twice processed once, a non-zero exit code
+  when a file cannot be read or written.
+* **Builds:** C++20, Windows and Linux on ARM64, macOS 11+ binaries. Every change is tested on Linux, macOS and
+  Windows with gcc, clang and MSVC, under AddressSanitizer, and against golden output files.
 
 
 ## Disclaimer
 
-I'm not respossible for any consequence of using Leanify.
+Leanify is provided as is, without warranty of any kind. I'm not responsible for any consequence of using it.
 
-**PLEASE BACKUP THE FILE BEFORE USING LEANIFY!**
+**PLEASE BACK UP YOUR FILES BEFORE USING LEANIFY!**
 
 
 ## File Formats
@@ -49,7 +105,8 @@ Office document 1997-2003 (.doc, .xls, .ppt) is not supported.
 
 #### Data URI (.html .htm .js .css)
 
-Looks for `data:image/*;base64` and leanify base64 encoded embedded image.
+Looks for `data:image/*;base64` and `data:font/woff;base64` (also `application/font-woff`, `application/x-font-woff`) and
+leanify the base64 encoded embedded images and fonts.
 
 
 #### Design Web Format (.dwf, dwfx)
@@ -87,12 +144,21 @@ Remove all optional section: `FEXTRA`, `FNAME`, `FCOMMENT`, `FHCRC`.
 
 Remove all comments (JSONC-style `//` and `/* */`), unnecessary whitespace.
 
-Normalize number exponents (`6.022e+023` → `6.022e23`).
+Key order, duplicate keys and integers are kept exactly as written.
 
-Convert exact-integer floats losslessly (`42.0` → `42`, `-0.0` → `0`).
+Respell non-integer numbers in their shortest form with exactly the same decimal value
+(`42.0` → `42`, `2.50` → `2.5`, `6.022e+023` → `6022e20`, `0.00001` → `1e-5`, `-0.0` → `-0`).
+
+Files that are not valid JSON (or contain numbers out of double range) are left untouched.
 
 With `--json-lossy <tolerance>`, additionally shorten near-integer and repeating-decimal
 floats within the given relative tolerance (`4.9999999999999` → `5`, `3.2333333333` → `3.233333` at `1e-6`).
+
+
+#### Apple Icon Image (.icns)
+
+Leanify PNG images inside (and nested `.icns` data); JPEG 2000 and legacy bitmap entries are copied unchanged. The
+`TOC ` element is updated to the new sizes.
 
 
 #### Icon file (.ico)
@@ -109,9 +175,13 @@ It is based on [ZIP].
 
 #### JPEG image (.jpeg, .jpg, .jpe, .jif, .jfif, .jfi, .thm)
 
-Remove all application markers (e.g. `Exif` (use `--keep-exif` to keep it), `ICC profile`, `XMP`) and comments.
+Remove all application markers (e.g. `Exif`, `ICC profile`, `XMP`, `IPTC`) and comments. Keep them with
+`--keep-exif` (all APP1 segments, which includes XMP), `--keep-icc`, `--keep-xmp`, `--keep-iptc`, or `--jpeg-keep-all`
+for every marker and comment.
 
 Optimize with `mozjpeg`.
+
+Files with multi-picture data (`MPF`: MPO, Ultra HDR) or data after the end of the image (e.g. motion photos) are left untouched.
 
 
 #### Lua object file (.lua, .luac)
@@ -139,11 +209,15 @@ It is based on OpenDocument and [PNG].
 
 Leanify embedded resource.
 
-Remove `Relocation Table` in executable file.
+Remove `Relocation Table` in executable file, unless it supports ASLR (`DYNAMIC_BASE`).
 
 Remove undocumented `Rich Header`.
 
-Overlap `PE Header` and `DOS Header`.
+Overlap `PE Header` and `DOS Header`, unless the header area holds other data (packers such as UPX, bound imports):
+then the headers stay as they are.
+
+Signed files (Authenticode), files with data appended after the last section (installers, self-extracting archives)
+and malformed files are left untouched.
 
 
 #### PNG image (.png, .apng)
@@ -153,8 +227,16 @@ Remove all ancillary chunks except for:
 * `tRNS`: transparent information
 * `fdAT`, `fcTL`, `acTL`: These chunks are used by `APNG`
 * `npTc`: Android 9Patch images (*.9.png)
+* `iCCP` with `--keep-icc`, `eXIf` with `--keep-exif`, the XMP `iTXt` chunk with `--keep-xmp`
+* any chunk listed with `--png-keep`, e.g. `--png-keep pHYs` to keep the physical pixel size (DPI)
 
 Optimize with `ZopfliPNG`.
+
+In animated PNGs only the default image is recompressed, and its colour type, bit depth and palette are kept, because
+the other frames are stored in them.
+
+By default the RGB values of fully transparent pixels may be changed to compress better. This is invisible, but matters
+for textures that are filtered, mipmapped or premultiplied; use `--png-lossless-transparent` to keep them.
 
 
 #### RDB archive (.rdb)
@@ -188,6 +270,12 @@ Remove empty text element and container element.
 #### tar archive (.tar)
 
 Leanify all files inside.
+
+
+#### WOFF font (.woff)
+
+Recompress every font table and the extended metadata with `Zopfli`; uncompressed tables are compressed when that
+makes them smaller. Private data is kept as is.
 
 
 #### XML document (.xml, .xsl, .xslt)
@@ -224,32 +312,40 @@ Remove comment in `End of central directory record`.
 
 
 
-## Downloads
-
-[Stable Releases](https://github.com/doterax/Leanify/releases/)
-
-> This is a maintained fork of [JayXon/Leanify](https://github.com/JayXon/Leanify).
-
-
-
 ## Usage
 
 ```
 Usage: leanify [options] paths
   -i, --iteration <iteration>   More iterations produce better result, but
                                   use more time, default is 15.
-  -d, --max_depth <max depth>   Maximum recursive depth, unlimited by default.
+  -d, --max_depth <max depth>   Maximum recursive depth, default is 32.
                                   Set to 1 will disable recursive minifying.
   -f, --fastmode                Fast mode, no recompression.
   -q, --quiet                   No output to stdout.
   -v, --verbose                 Verbose output.
   -p, --parallel                Distribute all tasks to all CPUs.
-  --keep-exif                   Do not remove Exif.
+  -o, --output <file>           Write the result to this file and leave the
+                                  input unchanged. Only with exactly one
+                                  input file.
+  --keep-mtime                  Keep the modification time of changed files.
+  --ext-include <list>          Only process files with these extensions
+                                  (comma-separated, e.g. png,jpg). Files
+                                  inside archives are not filtered.
+  --ext-exclude <list>          Skip files with these extensions
+                                  (comma-separated, e.g. xml,jar).
+  --keep-exif                   Do not remove Exif (JPEG APP1, PNG eXIf).
   --keep-icc                    Do not remove ICC profile.
+  --keep-xmp                    Do not remove XMP metadata (JPEG, PNG).
+  --keep-iptc                   Do not remove IPTC metadata (JPEG APP13).
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
   --png-lossless-transparent    Prohibit altering hidden colors of fully
-                                  transparent pixels.
+                                  transparent pixels. By default their RGB
+                                  values may change: invisible, but it
+                                  matters for textures that are filtered or
+                                  premultiplied.
+  --png-keep <list>             Do not remove these PNG chunks
+                                  (comma-separated, e.g. pHYs,tEXt).
   --zip-deflate                 Try deflate even if not compressed originally.
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
@@ -260,26 +356,62 @@ Usage: leanify [options] paths
                                   compressed files. Set * for a temp folder.
 ```
 
+Each path can be a file, a directory (processed recursively; symlinks and junctions inside it are not followed) or,
+if no such path exists, a wildcard pattern. This matters on Windows, where `cmd` does not expand wildcards, and for
+quoted patterns everywhere:
+
+```
+leanify "photos\*.jpg"          # * and ? match within one name
+leanify "site/**/*.png"         # ** matches any number of directories
+leanify "icons/[a-f]*.ico"      # character classes, [!...] negates
+```
+
+Matching is case-insensitive on Windows. On Linux and macOS, as in a shell, wildcards do not match names starting
+with a dot unless the pattern does. A file named by several arguments, or reachable through several hard links, is
+processed once.
+
+To leave some file types alone, filter by extension: `leanify --ext-exclude xml,jar dir` processes everything under
+`dir` except XML and JAR files, and `leanify --ext-include png,jpg dir` only PNG and JPEG files. Only the last
+extension counts (`gz` for `a.tar.gz`), case does not matter, and files inside archives are not filtered.
+
 
 ## Compiling
 
 #### Windows
 
-* Visual Studio 2015+
+* Visual Studio 2019 16.11+ (C++20)
 
-  Use Leanify.vcxproj
+  Use Leanify.vcxproj (Win32, x64 and ARM64). With Visual Studio 2022, build with `/p:PlatformToolset=v143`.
 
-* gcc 5+
+* gcc 11+ or clang 12+ (MSYS2; on Windows on ARM64 use the CLANGARM64 environment)
 
-  `build_gcc.bat` or `mingw32-make`
+  `build_gcc.bat` or `make` (`make CC=clang CXX=clang++` for clang)
+
+All Windows builds link the C/C++ runtime statically: `leanify.exe` needs no DLLs beyond the system's.
 
 
 #### Linux, Mac
 
-  gcc 5+ or clang 3.6+
+  gcc 11+, clang 12+ or Apple Clang 13+ (C++20)
 ```
 make
 ```
+
+To run the tests (golden files, the same script CI runs): `bash tests/run_tests.sh ./leanify`.
+
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+
+## Credits
+
+Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built on
+[Zopfli and ZopfliPNG](https://github.com/google/zopfli), [LodePNG](https://github.com/lvandeve/lodepng),
+[mozjpeg](https://github.com/mozilla/mozjpeg), [LZMA SDK](https://www.7-zip.org/sdk.html),
+[pugixml](https://pugixml.org/), [nlohmann/json](https://github.com/nlohmann/json),
+[CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow).
 
 
 

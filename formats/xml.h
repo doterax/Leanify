@@ -4,8 +4,8 @@
 #include <pugixml/pugixml.hpp>
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_verbose;
 
 class Xml : public Format {
  public:
@@ -19,6 +19,9 @@ class Xml : public Format {
 
  private:
   bool is_valid_;
+  // The document references entities other than the 5 predefined ones (declared in a DTD). pugixml leaves them
+  // unexpanded and would escape their '&' on output, so such documents are left untouched.
+  bool has_unresolved_entities_ = false;
   pugi::xml_document doc_;
   pugi::xml_encoding encoding_;
 };

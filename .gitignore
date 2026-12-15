@@ -9,3 +9,4 @@ Clang-Release/
 *.o
 *.a
 .test_tmp_*
+*.d

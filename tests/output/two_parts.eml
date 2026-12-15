@@ -1,0 +1,16 @@
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="B"
+
+--B
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAJUlEQVR4AWNhYGBnB2KKEQsDMwM1
+wKhBowZRAEYNGjVo1KBRgwCvWgFOkaR+TAAAAABJRU5ErkJggg==
+--B
+Content-Type: image/png
+content-transfer-encoding: BASE64
+
+iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAJUlEQVR4AWNhYODmBmKKEQsDMwM1
+wKhBowZRAEYNGjVo1KBRgwAzLwGuUn5lhgAAAABJRU5ErkJggg==
+--B--

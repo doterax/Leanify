@@ -1,10 +1,14 @@
 #include "base64.h"
 
+#include <algorithm>
 #include <cstdint>
-#include <iostream>
+#include <cstring>
+#include <string>
 #include <vector>
 
+#include "../log.h"
 #include "../leanify.h"
+#include "../utils.h"
 
 namespace {
 
@@ -101,6 +105,70 @@ size_t Base64Encode(const uint8_t* in, size_t in_len, uint8_t* out) {
 
 }  // namespace
 
+namespace {
+
+bool IsBase64Space(uint8_t c) {
+  return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+// How the original text was laid out, so that the re-encoded text can follow the same layout. Line lengths matter:
+// MIME requires lines of at most 76 characters (and SMTP at most 998), vCard folds lines at 75 octets.
+struct Layout {
+  std::string leading, trailing;  // whitespace around the encoded data, kept verbatim
+  bool padded = true;             // '=' padding present
+  size_t first_line = 0;          // characters on the first line; 0 = no line breaks
+  size_t line = 0;                // characters on the following lines
+  std::string eol = "\n";         // line terminator
+  std::string continuation;       // whitespace starting each following line (vCard folding)
+};
+
+Layout DetectLayout(const uint8_t* p, size_t size) {
+  Layout layout;
+  const uint8_t* end = p + size;
+  const uint8_t* first = p;
+  while (first < end && IsBase64Space(*first))
+    first++;
+  const uint8_t* last = end;
+  while (last > first && IsBase64Space(last[-1]))
+    last--;
+  layout.leading.assign(p, first);
+  layout.trailing.assign(last, end);
+  layout.padded = std::find(first, last, '=') != last;
+
+  const uint8_t* nl = std::find(first, last, '\n');
+  if (nl == last)
+    return layout;
+  for (const uint8_t* q = first; q < nl; q++)
+    layout.first_line += !IsBase64Space(*q);
+  layout.eol = (nl > first && nl[-1] == '\r') ? "\r\n" : "\n";
+  const uint8_t* q = nl + 1;
+  while (q < last && (*q == ' ' || *q == '\t'))
+    layout.continuation += static_cast<char>(*q++);
+  for (; q < last && *q != '\n'; q++)
+    layout.line += !IsBase64Space(*q);
+  if (layout.first_line == 0 || layout.line == 0)
+    layout.first_line = layout.line = 0;
+  return layout;
+}
+
+std::string ApplyLayout(const std::string& encoded, const Layout& layout) {
+  std::string out = layout.leading;
+  if (layout.first_line == 0 || encoded.size() <= layout.first_line) {
+    out += encoded;
+  } else {
+    out.append(encoded, 0, layout.first_line);
+    for (size_t pos = layout.first_line; pos < encoded.size(); pos += layout.line) {
+      out += layout.eol;
+      out += layout.continuation;
+      out.append(encoded, pos, layout.line);
+    }
+  }
+  out += layout.trailing;
+  return out;
+}
+
+}  // namespace
+
 size_t Base64::Leanify(size_t size_leanified /*= 0*/) {
   if (size_ == 0) {
     fp_ -= size_leanified;
@@ -112,16 +180,32 @@ size_t Base64::Leanify(size_t size_leanified /*= 0*/) {
   std::vector<uint8_t> binary_data(binary_len);
 
   if (Base64Decode(fp_, size_, binary_data.data(), &binary_len)) {
-    std::cerr << "Base64 decode error." << std::endl;
+    LogError("Base64 decode error.");
     return Format::Leanify(size_leanified);
   }
 
   // Leanify embedded file
-  binary_len = LeanifyFile(binary_data.data(), binary_len, 0, "", depth_);
+  const size_t decoded_len = binary_len;
+  binary_len = LeanifyFile(binary_data.data(), binary_len, 0, "", depth_ + 1);
+  if (binary_len >= decoded_len) {
+    // Nothing gained: keep the original text exactly as it was.
+    return Format::Leanify(size_leanified);
+  }
+
+  // encode back, in the original layout
+  const Layout layout = DetectLayout(fp_, size_);
+  std::string encoded(DivRoundUp(binary_len, 3) * 4, '\0');
+  encoded.resize(Base64Encode(binary_data.data(), binary_len, reinterpret_cast<uint8_t*>(&encoded[0])));
+  if (!layout.padded) {
+    while (!encoded.empty() && encoded.back() == '=')
+      encoded.pop_back();
+  }
+  const std::string out = ApplyLayout(encoded, layout);
+  if (out.size() >= size_)
+    return Format::Leanify(size_leanified);
 
   fp_ -= size_leanified;
-  // encode back
-  size_ = Base64Encode(binary_data.data(), binary_len, fp_);
-
+  memcpy(fp_, out.data(), out.size());
+  size_ = out.size();
   return size_;
 }

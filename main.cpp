@@ -1,16 +1,31 @@
-#include "main.h"
+// CLI11 converts UTF-8 with std::wstring_convert, which libc++ marks deprecated (an error with -Werror since Xcode
+// 26). The warning is raised inside libc++'s own header when the member functions are instantiated, so a diagnostic
+// pragma around the CLI11 include does not reach it; libc++'s switch does, and must come before any standard header.
+// It only affects this file, and only libc++. (CLI11's fallback without <codecvt> is no option: it needs a UTF-8 C
+// locale, which the MinGW runtime lacks, and non-ASCII arguments then abort.)
+#define _LIBCPP_DISABLE_DEPRECATION_WARNINGS
 
+#include <cctype>
 #include <climits>
 #include <csignal>
+#include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <iostream>
+#include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
+// Windows.h defines min/max macros that break std::max in taskflow.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <Windows.h>
 #endif
 
@@ -21,13 +36,13 @@
 #include <CLI/CLI11.hpp>
 #include <taskflow/taskflow.hpp>
 
+#include "file_collector.h"
 #include "fileio.h"
+#include "log.h"
 #include "library.h"
-#include "formats/jpeg.h"
-#include "formats/json.h"
-#include "formats/png.h"
-#include "formats/zip.h"
 #include "leanify.h"
+#include "options.h"
+#include "utils.h"
 #include "version.h"
 
 
@@ -78,7 +93,9 @@ LONG WINAPI CrashHandler(EXCEPTION_POINTERS* ep) {
 #endif
 }  // namespace
 
-static std::atomic<int> error_count{0};
+namespace {
+
+std::atomic<int> error_count{0};
 
 template <typename T>
 std::string ToString(const T a_value, const int n = 2) {
@@ -87,7 +104,6 @@ std::string ToString(const T a_value, const int n = 2) {
   out << std::fixed << a_value;
   return out.str();
 }
-
 
 std::string BuildSize(size_t size) {
   if (size < 1024)
@@ -98,95 +114,304 @@ std::string BuildSize(size_t size) {
     return ToString(size / 1024.0 / 1024.0) + " MB";
 }
 
+// What the command line asks for, besides the processing Options.
+struct Request {
+  std::vector<std::string> paths;  // UTF-8
+  std::string library_path;        // UTF-8, empty for no library
+  bool quiet = false;
+  // Give written files the modification time of the input.
+  bool keep_mtime = false;
+  // UTF-8. When set, the single input file is left unchanged and the result is written here.
+  std::string output_path;
+  // Extensions of the files to process / to skip (empty: no restriction).
+  std::vector<std::string> include_extensions;
+  std::vector<std::string> exclude_extensions;
+  // Windows: pause before exiting when started outside a terminal (e.g. by dropping files on the exe).
+  bool pause = false;
+};
 
-int ProcessFile(const std::filesystem::path& file_path) {
-  std::string filename = file_path.string();
+// Parses the command line into |options| and |request|. Returns an exit code when the program should stop (help,
+// version, invalid arguments).
+std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Request* request) {
+  bool png_lossless_transparent = false;
 
-  try {
+#ifdef _WIN32
+  request->pause = !getenv("PROMPT");
+#endif  // _WIN32
 
-  if (!parallel_processing)
-    cout << "Processing: " << filename << endl;
+  CLI::App app{"Leanify " VERSION_STR "\nFork: https://github.com/doterax/Leanify\nBuilt with " COMPILER_STR " (" ARCH_STR ")"};
+  app.get_formatter()->column_width(40);
 
-  auto data_opt = ReadFile(file_path);
-  if (!data_opt || data_opt->empty())
-    return 0;
+  app.add_option("-i,--iteration", options->iterations,
+                 "More iterations may produce better result, but\n"
+                 "  use more time, default is 15.")
+      ->check(CLI::PositiveNumber);
 
-  auto& data = *data_opt;
-  size_t original_size = data.size();
+  app.add_option("-d,--max_depth", options->max_depth,
+                 "Maximum recursive depth, default is 32.\n"
+                 "  Set to 1 will disable recursive minifying.")
+      ->check(CLI::PositiveNumber);
 
-  size_t new_size(0);
-  string libraryTag = ToString(iterations) + (zopflipng_lossy_transparent ? "lossy" : "lossless") +
-                      (is_fast ? "no_zopflipng" : "zopflipng");
-  {
-    std::string ext = file_path.extension().string();
-    for (auto& c : ext) c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
-    if (ext == ".JSON")
-      libraryTag += "json" + std::to_string(json_lossy_tolerance);
+  app.add_flag("-f,--fastmode", options->fast, "Fast mode, no recompression.");
+  app.add_flag("-q,--quiet", request->quiet, "No output to stdout.");
+  app.add_flag("-v,--verbose", options->verbose, "Verbose output.");
+  app.add_flag("-p,--parallel", options->parallel, "Distribute all tasks to all CPUs.");
+
+  app.add_option("-o,--output", request->output_path,
+                 "Write the result to this file and leave the input\n"
+                 "  unchanged. Only with exactly one input file.");
+  app.add_flag("--keep-mtime", request->keep_mtime, "Keep the modification time of changed files.");
+
+  app.add_option("--ext-include", request->include_extensions,
+                 "Only process files with these extensions\n"
+                 "  (comma-separated, e.g. png,jpg). Files inside\n"
+                 "  archives are not filtered.")
+      ->allow_extra_args(false)
+      ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
+      ->delimiter(',');
+  app.add_option("--ext-exclude", request->exclude_extensions,
+                 "Skip files with these extensions\n"
+                 "  (comma-separated, e.g. xml,jar).")
+      ->allow_extra_args(false)
+      ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
+      ->delimiter(',');
+
+  app.add_option("-l,--library", request->library_path,
+                 "Use library to store and reuse already compressed files.\n"
+                 "  Set * will automatically use temporary folder.");
+
+  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf).");
+  app.add_flag("--keep-icc", options->keep_icc_profile, "Do not remove ICC profile.");
+  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG).");
+  app.add_flag("--keep-iptc", options->jpeg.keep_iptc, "Do not remove IPTC metadata (JPEG APP13).");
+
+  // JPEG options
+  app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,
+               "Do not remove any metadata or comments in JPEG.");
+  app.add_flag("--jpeg-arithmetic", options->jpeg.force_arithmetic_coding,
+               "Use arithmetic coding for JPEG.");
+
+  // PNG options
+  app.add_flag("--png-lossless-transparent", png_lossless_transparent,
+               "Prohibit altering hidden colors of fully transparent pixels.\n"
+               "  By default their RGB values may change: invisible, but it\n"
+               "  matters for textures that are filtered or premultiplied.");
+
+  app.add_option("--png-keep", options->png.keep_chunks,
+                 "Do not remove these PNG chunks (comma-separated,\n"
+                 "  e.g. pHYs,tEXt).")
+      ->allow_extra_args(false)
+      ->multi_option_policy(CLI::MultiOptionPolicy::TakeAll)
+      ->delimiter(',')
+      ->check([](const std::string& name) -> std::string {
+        if (name.size() != 4 || !std::all_of(name.begin(), name.end(), [](char c) {
+              return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+            }))
+          return "PNG chunk types are 4 ASCII letters: " + name;
+        return {};
+      });
+
+  // ZIP options
+  app.add_flag("--zip-deflate", options->zip.force_deflate,
+               "Try deflate even if not compressed originally.");
+
+  // JSON options
+  app.add_option("--json-lossy", options->json_lossy_tolerance,
+                 "Enable lossy JSON number optimisation with given relative tolerance.\n"
+                 "  Numbers are shortened when the relative error is within the tolerance.\n"
+                 "  Example: 4.9999999999999->5, 3.2333333333->3.23333 (with 1e-6).\n"
+                 "  Default when omitted: 0 (lossless). Suggested value: 1e-6.");
+
+  app.add_option("paths", request->paths, "File or directory paths to process")
+      ->required();
+
+#ifdef _WIN32
+  // Take the arguments from the wide command line as UTF-8: the narrow argv is in the ANSI code page and loses every
+  // character outside it, and the MinGW runtime may already have expanded wildcards in it, so its argc would not match
+  // the wide command line. Patterns are expanded by CollectFiles instead.
+  std::vector<std::string> utf8_args = CLI::detail::compute_win32_argv();
+  std::vector<char*> utf8_argv;
+  for (auto& arg : utf8_args)
+    utf8_argv.push_back(arg.data());
+  utf8_argv.push_back(nullptr);
+  argc = static_cast<int>(utf8_args.size());
+  argv = utf8_argv.data();
+#endif  // _WIN32
+  CLI11_PARSE(app, argc, argv);
+
+  // Any options given -> do not pause
+  if (argc > 1)
+    request->pause = false;
+
+  options->png.lossy_transparent = !png_lossless_transparent;
+  // Sorted and unique, so that the cache tag does not depend on how the list was written.
+  auto& chunks = options->png.keep_chunks;
+  std::sort(chunks.begin(), chunks.end());
+  chunks.erase(std::unique(chunks.begin(), chunks.end()), chunks.end());
+  if (request->quiet)
+    options->verbose = false;
+
+  if (options->parallel && options->verbose) {
+    LogError("Verbose logs not supported in parallel mode.");
+    return 1;
   }
+  return std::nullopt;
+}
 
-  bool reusedFromLibrary = false;
-  auto libraryEntry = Library::GetEntry(data.data(), original_size, libraryTag.c_str());
-  if (!libraryEntry || !libraryEntry->isExists()) {
-    new_size = LeanifyFile(data.data(), original_size, 0, filename);
-    if (libraryEntry)
-      libraryEntry->Save(data.data(), new_size);
-  } else {
-    new_size = libraryEntry->Load(data.data(), original_size);
-    if (new_size == 0) {
-      // Library load failed (race condition or corrupt cache), process normally
-      new_size = LeanifyFile(data.data(), original_size, 0, filename);
-    } else {
-      reusedFromLibrary = true;
-    }
+struct LeanifyResult {
+  size_t new_size = 0;
+  bool reused = false;  // taken from the library cache
+};
+
+// Leanifies |data| in place, taking the result from the library cache when there is one and storing it otherwise.
+LeanifyResult LeanifyBuffer(std::vector<uint8_t>& data, const std::filesystem::path& file_path,
+                            const std::string& filename) {
+  const size_t original_size = data.size();
+  // Limits how much this file may decompress in total, across all nesting levels (zip bombs).
+  DecompressBudgetScope budget(original_size);
+  const std::string tag = GetOptions().CacheTag(file_path);
+  auto entry = Library::GetEntry(data.data(), original_size, tag.c_str());
+  if (entry && entry->Exists()) {
+    size_t loaded = entry->Load(data.data(), original_size);
+    if (loaded)
+      return { loaded, true };
+    // Library load failed (race condition or corrupt cache), process normally
+    return { LeanifyFile(data.data(), original_size, 0, filename), false };
   }
+  size_t new_size = LeanifyFile(data.data(), original_size, 0, filename);
+  if (entry)
+    entry->Save(data.data(), new_size);
+  return { new_size, false };
+}
 
+// The line printed for a processed file.
+std::string FormatReport(const std::string& filename, size_t original_size, const LeanifyResult& result) {
   std::string log;
-  if (parallel_processing)
+  if (GetOptions().parallel)
     log = "Processed: " + filename + "\n";
 
+  const size_t new_size = result.new_size;
   if (original_size > 0 && new_size <= original_size) {
-    log +=
-        BuildSize(original_size) +
-        " -> " +
-        BuildSize(new_size) +
-        ((!reusedFromLibrary) ? "\tLeanified: " : "\tReused: ") +
-        BuildSize(original_size - new_size) +
-        " (" +
-        ToString(100 - 100.0 * new_size / original_size) +
-        "%)";
+    log += BuildSize(original_size) + " -> " + BuildSize(new_size) +
+           (result.reused ? "\tReused: " : "\tLeanified: ") + BuildSize(original_size - new_size) + " (" +
+           ToString(100 - 100.0 * new_size / original_size) + "%)";
   } else {
     log += BuildSize(original_size) + " -> " + BuildSize(new_size);
   }
-
-  cout << log << endl;
-
-  if (new_size < original_size) {
-    if (!WriteFile(file_path, data.data(), new_size))
-      cerr << "Error writing file: " << filename << endl;
-  }
-
-  } catch (const std::exception& e) {
-    cerr << "Error processing " << filename << ": " << e.what() << endl;
-    error_count++;
-  } catch (...) {
-    cerr << "Unknown error processing " << filename << endl;
-    error_count++;
-  }
-
-  return 0;
+  return log;
 }
 
+// Where and how results are written.
+struct WriteSettings {
+  // Empty: replace the input, and only when the result is smaller. Otherwise always write the result here.
+  std::filesystem::path output_path;
+  bool keep_mtime = false;
+};
 
+// Writes the result for |file_path|. Returns false on error (already reported).
+bool WriteResult(const std::filesystem::path& file_path, const WriteSettings& settings, const uint8_t* data,
+                 size_t size) {
+  std::error_code ec;
+  std::optional<std::filesystem::file_time_type> mtime;
+  if (settings.keep_mtime) {
+    auto t = std::filesystem::last_write_time(file_path, ec);
+    if (!ec)
+      mtime = t;
+  }
 
-void PauseIfNotTerminal() {
+  const std::filesystem::path& target = settings.output_path.empty() ? file_path : settings.output_path;
+  if (!WriteFile(target, data, size)) {
+    LogError("Error writing file: ", PathToUtf8(target));
+    return false;
+  }
+
+  if (mtime) {
+    std::filesystem::last_write_time(target, *mtime, ec);
+    if (ec) {
+      LogError("Error setting modification time: ", PathToUtf8(target), ": ", ec.message());
+      return false;
+    }
+  }
+  return true;
+}
+
+// Reads, leanifies and writes back one file (when smaller, or always with an output path). Errors are reported and
+// counted, never thrown.
+void ProcessFile(const std::filesystem::path& file_path, const WriteSettings& settings) {
+  const std::string filename = PathToUtf8(file_path);
+  try {
+    if (!GetOptions().parallel)
+      cout << "Processing: " << filename << endl;
+
+    auto data = ReadFile(file_path);
+    if (!data) {
+      error_count++;
+      return;
+    }
+    if (data->empty())
+      return;
+
+    const size_t original_size = data->size();
+    const LeanifyResult result = LeanifyBuffer(*data, file_path, filename);
+    {
+      std::lock_guard<std::mutex> lock(OutputMutex());
+      cout << FormatReport(filename, original_size, result) << endl;
+    }
+
+    const bool write = !settings.output_path.empty() || result.new_size < original_size;
+    if (write && !WriteResult(file_path, settings, data->data(), result.new_size))
+      error_count++;
+  } catch (const std::exception& e) {
+    LogError("Error processing ", filename, ": ", e.what());
+    error_count++;
+  } catch (...) {
+    LogError("Unknown error processing ", filename);
+    error_count++;
+  }
+}
+
+// Expands the command-line paths into the list of files to process, each file once.
+std::vector<std::filesystem::path> CollectWorkItems(const Request& request) {
+  std::vector<std::filesystem::path> work_items;
+  for (const auto& path : request.paths) {
+    bool path_ok = true;
+    auto files = CollectFiles(PathFromUtf8(path), &path_ok);
+    if (!path_ok)
+      error_count++;
+    work_items.insert(work_items.end(), std::make_move_iterator(files.begin()), std::make_move_iterator(files.end()));
+  }
+  FilterByExtension(&work_items, request.include_extensions, request.exclude_extensions);
+  RemoveDuplicateFiles(&work_items);
+  return work_items;
+}
+
+// Processes the files, one task each, on one thread or (with -p) on all CPUs.
+void RunBatch(std::vector<std::filesystem::path> files, const WriteSettings& settings) {
+  tf::Taskflow taskflow;
+  for (auto& file_path : files) {
+    taskflow.emplace([fp = std::move(file_path), &settings]() { ProcessFile(fp, settings); });
+  }
+
+  size_t parallel_tasks = 1;
+  if (GetOptions().parallel)
+    parallel_tasks = std::max(1u, std::thread::hardware_concurrency());  // 0 means unknown
+
+  tf::Executor executor(parallel_tasks);
+  executor.run(taskflow).wait();
+}
+
+void PauseIfNotTerminal(bool pause) {
 // pause if Leanify is not started in terminal
 // so that user can see the output instead of just a flash of a black box
 #ifdef _WIN32
-  if (is_pause)
+  if (pause)
     system("pause");
+#else
+  (void)pause;
 #endif  // _WIN32
 }
 
+}  // namespace
 
 int main(int argc, char** argv) {
   InstallSignalHandlers();
@@ -194,140 +419,39 @@ int main(int argc, char** argv) {
   SetUnhandledExceptionFilter(CrashHandler);
 #endif
 
-  is_fast = false;
-  is_verbose = false;
-  iterations = 15;
-  max_depth = INT_MAX;
-  zopflipng_lossy_transparent = true;
+  Options options;
+  Request request;
+  if (auto exit_code = ParseCommandLine(argc, argv, &options, &request))
+    return *exit_code;
+  SetOptions(options);
 
-  std::string library_path;
-  bool quiet = false;
-  bool keep_exif = false;
-  bool keep_icc = false;
-  bool jpeg_keep_all = false;
-  bool jpeg_arithmetic = false;
-  bool png_lossless_transparent = false;
-  bool zip_deflate = false;
-  double json_lossy = 0.0;
-  std::vector<std::string> paths;
-
-#ifdef _WIN32
-  is_pause = !getenv("PROMPT");
-#endif  // _WIN32
-
-  CLI::App app{"Leanify " VERSION_STR "\nFork: https://github.com/doterax/Leanify\nBuilt with " COMPILER_STR " (" ARCH_STR ")"};
-  app.get_formatter()->column_width(40);
-
-  app.add_option("-i,--iteration", iterations,
-                 "More iterations may produce better result, but\n"
-                 "  use more time, default is 15.")
-      ->check(CLI::PositiveNumber);
-
-  app.add_option("-d,--max_depth", max_depth,
-                 "Maximum recursive depth, unlimited by default.\n"
-                 "  Set to 1 will disable recursive minifying.")
-      ->check(CLI::PositiveNumber);
-
-  app.add_flag("-f,--fastmode", is_fast, "Fast mode, no recompression.");
-  app.add_flag("-q,--quiet", quiet, "No output to stdout.");
-  app.add_flag("-v,--verbose", is_verbose, "Verbose output.");
-  app.add_flag("-p,--parallel", parallel_processing, "Distribute all tasks to all CPUs.");
-
-  app.add_option("-l,--library", library_path,
-                 "Use library to store and reuse already compressed files.\n"
-                 "  Set * will automatically use temporary folder.");
-
-  app.add_flag("--keep-exif", keep_exif, "Do not remove Exif.");
-  app.add_flag("--keep-icc", keep_icc, "Do not remove ICC profile.");
-
-  // JPEG options
-  app.add_flag("--jpeg-keep-all", jpeg_keep_all,
-               "Do not remove any metadata or comments in JPEG.");
-  app.add_flag("--jpeg-arithmetic", jpeg_arithmetic,
-               "Use arithmetic coding for JPEG.");
-
-  // PNG options
-  app.add_flag("--png-lossless-transparent", png_lossless_transparent,
-               "Prohibit altering hidden colors of fully transparent pixels.");
-
-  // ZIP options
-  app.add_flag("--zip-deflate", zip_deflate,
-               "Try deflate even if not compressed originally.");
-
-  // JSON options
-  app.add_option("--json-lossy", json_lossy,
-                 "Enable lossy JSON number optimisation with given relative tolerance.\n"
-                 "  Numbers are shortened when the relative error is within the tolerance.\n"
-                 "  Example: 4.9999999999999->5, 3.2333333333->3.23333 (with 1e-6).\n"
-                 "  Default when omitted: 0 (lossless). Suggested value: 1e-6.");
-
-  app.add_option("paths", paths, "File or directory paths to process")
-      ->required();
-
-  CLI11_PARSE(app, argc, argv);
-
-#ifdef _WIN32
-  // Any options given -> do not pause
-  if (argc > 1)
-    is_pause = false;
-#endif  // _WIN32
-
-  // Apply parsed flags to statics
-  if (quiet) {
+  if (request.quiet)
     cout.setstate(std::ios::failbit);
-    is_verbose = false;
-  }
-
-  if (parallel_processing && is_verbose) {
-    cerr << "Verbose logs not supported in parallel mode." << endl;
-    return 1;
-  }
-
-  Jpeg::keep_exif_ = keep_exif;
-  Jpeg::keep_icc_profile_ = keep_icc;
-  Png::keep_icc_profile_ = keep_icc;
-  Jpeg::keep_all_metadata_ = jpeg_keep_all;
-  Jpeg::force_arithmetic_coding_ = jpeg_arithmetic;
-  zopflipng_lossy_transparent = !png_lossless_transparent;
-  Zip::force_deflate_ = zip_deflate;
-  json_lossy_tolerance = json_lossy;
-
   cout << std::fixed;
   cout.precision(2);
 
-  if (!library_path.empty()) {
+  if (!request.library_path.empty()) {
     try {
-      Library::Initialize(library_path);
+      Library::Initialize(request.library_path);
       cout << "Library storage: " << Library::GetStorageName() << endl << endl;
     } catch (const std::runtime_error& e) {
-      cerr << "Error: " << e.what() << endl << endl;
+      LogError("Error: ", e.what(), '\n');
       return 1;
     }
   }
 
-  // Phase 1: Collect all file paths
-  std::vector<std::filesystem::path> work_items;
-  for (const auto& path : paths) {
-    auto files = CollectFiles(std::filesystem::path(path));
-    work_items.insert(work_items.end(),
-                      std::make_move_iterator(files.begin()),
-                      std::make_move_iterator(files.end()));
+  WriteSettings write_settings;
+  write_settings.keep_mtime = request.keep_mtime;
+  auto files = CollectWorkItems(request);
+  if (!request.output_path.empty()) {
+    if (files.size() != 1 || error_count > 0) {
+      LogError("-o needs exactly one input file, got ", files.size(), ".");
+      return 1;
+    }
+    write_settings.output_path = PathFromUtf8(request.output_path);
   }
 
-  // Phase 2: Create tasks and execute
-  tf::Taskflow taskflow;
-  for (auto& file_path : work_items) {
-    taskflow.emplace([fp = std::move(file_path)]() {
-      ProcessFile(fp);
-    });
-  }
-
-  size_t parallel_tasks = 1;
-  if (parallel_processing)
-    parallel_tasks = std::thread::hardware_concurrency();
-
-  tf::Executor executor(parallel_tasks);
-  executor.run(taskflow).wait();
+  RunBatch(std::move(files), write_settings);
 
   int errors = error_count.load();
   if (errors > 0)
@@ -335,7 +459,7 @@ int main(int argc, char** argv) {
   else
     cout << "Finished." << endl;
 
-  PauseIfNotTerminal();
+  PauseIfNotTerminal(request.pause);
 
   return errors > 0 ? 1 : 0;
 }

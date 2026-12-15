@@ -7,11 +7,11 @@
 
 #include "../utils.h"
 #include "format.h"
+#include "../options.h"
 
 // PE format specification
 // http://msdn.microsoft.com/en-us/gg463119.aspx
 
-extern bool is_verbose;
 
 class Pe : public Format {
  public:
@@ -127,6 +127,43 @@ class Pe : public Format {
     ImageResourceDirectoryEntry* dir_entry = nullptr;
     std::string name;
   };
+
+  // Where the headers, the relocation section and the resource section are, before and after the rewrite. The
+  // header pointers point into the output once the headers have been moved.
+  struct Layout {
+    ImageFileHeader* image_file_header = nullptr;
+    ImageOptionalHeader* optional_header = nullptr;
+    ImageDataDirectory* data_directories = nullptr;
+    ImageSectionHeader* section_table = nullptr;
+    uint32_t header_size_aligned = 0;
+    size_t header_size_leanified = 0;
+    uint32_t reloc_virtual_address = 0;
+    uint32_t reloc_raw_offset = 0;
+    uint32_t reloc_raw_size = 0;
+    uint32_t reloc_virtual_size = 0;
+    uint32_t rsrc_virtual_address = 0;
+    uint32_t rsrc_raw_offset = 0;
+    uint32_t rsrc_virtual_size = 0;
+    size_t rsrc_size_leanified = 0;
+    // bytes removed from the file so far
+    size_t pe_size_leanified = 0;
+  };
+
+  void LeanifyResources(Layout& l, size_t size_leanified, uint32_t reloc_end);
+  void UpdateSectionTableAndDirectories(const Layout& l, int rsrc_decrease_size);
+
+  // Read-only checks run before anything is modified: rejects malformed headers, sections or resource trees that the
+  // in-place rewrite below would read or write out of bounds, and files whose layout it cannot preserve (Authenticode
+  // signature, data appended after the last section).
+  bool IsSafeToModify(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header) const;
+  // Offset of the first section's raw data (the end of the header area), at most SizeOfHeaders and the file size.
+  uint32_t FirstSectionOffset(const ImageFileHeader* image_file_header,
+                              const ImageOptionalHeader* optional_header) const;
+  // Whether anything besides the headers (which end at |headers_end|) lives in the header area, or the file is packed
+  // by UPX, so that the headers must stay where they are. Read-only.
+  bool HeaderAreaHoldsOtherData(const ImageFileHeader* image_file_header, const ImageOptionalHeader* optional_header,
+                                size_t headers_end) const;
+  bool IsResourceDirectoryValid(const uint8_t* rsrc, uint32_t rsrc_size, uint32_t dir_offset, int depth) const;
 
   // decrease RVA inside rsrc section
   void TraverseRSRC(ImageResourceDirectory* res_dir, std::string name = "", const uint32_t move_size = 0);

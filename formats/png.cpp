@@ -1,24 +1,34 @@
 #include "png.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <iostream>
+#include <string>
+#include <string_view>
 
 #include <zopflipng/lodepng/lodepng.h>
 #include <zopflipng/zopflipng_lib.h>
 
+#include "../log.h"
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../utils.h"
+#include "../options.h"
 
-using std::cerr;
-using std::cout;
-using std::endl;
 using std::vector;
 
-extern bool zopflipng_lossy_transparent;
 
 const uint8_t Png::header_magic[] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
-bool Png::keep_icc_profile_ = false;
+
+namespace {
+
+// Whether an iTXt chunk with this data (keyword, NUL, ...) holds XMP.
+bool IsXmpChunk(const uint8_t* data, size_t length) {
+  static constexpr std::string_view kXmpKeyword("XML:com.adobe.xmp\0", 18);
+  return length >= kXmpKeyword.size() && memcmp(data, kXmpKeyword.data(), kXmpKeyword.size()) == 0;
+}
+
+}  // namespace
 
 size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   // header
@@ -34,33 +44,45 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
   uint32_t chunk_type;
 
   uint8_t* idat_addr = nullptr;
+  int idat_count = 0;
+  bool animated = false;
 
   do {
     // read chunk length
     // use bswap to convert Big-Endian to Little-Endian
     // 12 = length: 4 + type: 4 + crc: 4
-    uint32_t chunk_length = BSWAP32(*(uint32_t*)p_read) + 12;
+    // (in 64 bits, a length close to 2^32 must not wrap around)
+    const size_t remaining = fp_ + size_ - p_read;
+    uint64_t chunk_length = remaining >= 12 ? static_cast<uint64_t>(ReadBE32(p_read)) + 12 : UINT64_MAX;
 
-    // detect truncated file
-    if (p_read + chunk_length > fp_ + size_) {
+    // detect truncated file (including a file that ends without IEND)
+    if (chunk_length > remaining) {
       memmove(p_write, p_read, fp_ + size_ - p_read);
-      cerr << "PNG file corrupted!" << endl;
+      LogError("PNG file corrupted!");
       fp_ -= size_leanified;
       size_ -= p_read - p_write - size_leanified;
       return size_;
     }
 
     // read chunk type
-    chunk_type = *(uint32_t*)(p_read + 4);
+    chunk_type = ReadLE32(p_read + 4);
 
     if (chunk_type == 0x54414449) {
       // save IDAT chunk address
       idat_addr = p_write;
+      idat_count++;
+    } else if (chunk_type == 0x4C546361) {  // acTL
+      animated = true;
     }
 
     bool should_remove = [&]() {
       // Check the case of first letter, keep all critical chunks.
       if ((chunk_type & 0x20) == 0)
+        return false;
+
+      const auto& keep_chunks = GetOptions().png.keep_chunks;
+      if (std::binary_search(keep_chunks.begin(), keep_chunks.end(),
+                             std::string(reinterpret_cast<const char*>(p_read + 4), 4)))
         return false;
 
       // Remove all ancillary chunks except the following.
@@ -75,19 +97,18 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
                           // tRNS must be before IDAT according to PNG spec
           return idat_addr != nullptr;
         case 0x50434369:  // iCCP     ICC profile
-          return !keep_icc_profile_;
+          return !GetOptions().keep_icc_profile;
+        case 0x66495865:  // eXIf     Exif
+          return !GetOptions().jpeg.keep_exif;
+        case 0x74585469:  // iTXt     international text, also used for XMP
+          return !(GetOptions().keep_xmp && IsXmpChunk(p_read + 8, chunk_length - 12));
         default:
           return true;
       }
     }();
     if (should_remove) {
-      if (is_verbose) {
-        // chunk name
-        for (int i = 4; i < 8; i++)
-          cout << static_cast<char>(p_read[i]);
-
-        cout << " chunk removed, " << chunk_length << " bytes." << endl;
-      }
+      // chunk name
+      VerbosePrint(std::string(reinterpret_cast<const char*>(p_read + 4), 4), " chunk removed, ", chunk_length, " bytes.");
       // remove this chunk
       p_read += chunk_length;
       continue;
@@ -109,19 +130,31 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
 
   {
     ZopfliPNGOptions zopflipng_options;
-    zopflipng_options.use_zopfli = !is_fast;
-    zopflipng_options.lossy_transparent = zopflipng_lossy_transparent;
+    zopflipng_options.use_zopfli = !GetOptions().fast;
+    // ZopfliPNG only re-encodes the default image (IDAT) and copies the fdAT frames as they are. Those frames are
+    // stored in the colour type, bit depth and palette of IHDR/PLTE, so changing them (chosen from the first frame
+    // alone) would garble the rest of the animation. The lossy transparency pass also drops palette entries the
+    // first frame does not use, so it is off for animations too.
+    zopflipng_options.keep_colortype = animated;
+    zopflipng_options.lossy_transparent = GetOptions().png.lossy_transparent && !animated;
     // see the switch above for information about these chunks
     zopflipng_options.keepchunks = { "acTL", "fcTL", "fdAT", "npTc" };
-    if (keep_icc_profile_)
+    // Chunks of these types that are still in the file were kept by the loop above.
+    if (GetOptions().keep_icc_profile)
       zopflipng_options.keepchunks.push_back("iCCP");
-    zopflipng_options.num_iterations = iterations;
-    zopflipng_options.num_iterations_large = iterations;
+    if (GetOptions().jpeg.keep_exif)
+      zopflipng_options.keepchunks.push_back("eXIf");
+    if (GetOptions().keep_xmp)
+      zopflipng_options.keepchunks.push_back("iTXt");
+    for (const auto& chunk : GetOptions().png.keep_chunks)
+      zopflipng_options.keepchunks.push_back(chunk);
+    zopflipng_options.num_iterations = GetOptions().iterations;
+    zopflipng_options.num_iterations_large = GetOptions().iterations;
 
     const vector<uint8_t> origpng(fp_, fp_ + size_);
     vector<uint8_t> resultpng;
 
-    if (!ZopfliPNGOptimize(origpng, zopflipng_options, is_verbose, &resultpng)) {
+    if (!ZopfliPNGOptimize(origpng, zopflipng_options, GetOptions().verbose, &resultpng)) {
       // only use the result PNG if it is smaller
       // sometimes the original PNG is already highly optimized
       // then maybe ZopfliPNG will produce bigger file
@@ -132,22 +165,24 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
         return size_;
       }
     } else {
-      cerr << "ZopfliPNG failed!" << endl;
+      LogError("ZopfliPNG failed!");
     }
   }
 
   // If the result is exactly the same size as before, chances are it was optimized by ZopfliPNG.
   // So there's no need to try Zopfli only, but if it's very small file, that might be a coincidence,
   // even if it's not, it won't take much time.
-  if (idat_addr && (resultpng_size != size_ || size_ < 32768)) {
+  // Only possible when the image data is a single IDAT chunk: a zlib stream split over several chunks cannot be
+  // recompressed chunk by chunk.
+  if (idat_addr && idat_count == 1 && (resultpng_size != size_ || size_ < 32768)) {
     // sometimes the strategy chosen by ZopfliPNG is worse than original
     // then try to recompress IDAT chunk using only Zopfli
     VerbosePrint("ZopfliPNG failed to reduce size, try Zopfli only.");
-    uint32_t idat_length = BSWAP32(*(uint32_t*)idat_addr);
+    uint32_t idat_length = ReadBE32(idat_addr);
     uint32_t new_idat_length = ZlibRecompress(idat_addr + 8, idat_length);
     if (idat_length != new_idat_length) {
-      *(uint32_t*)idat_addr = BSWAP32(new_idat_length);
-      *(uint32_t*)(idat_addr + new_idat_length + 8) = BSWAP32(lodepng_crc32(idat_addr + 4, new_idat_length + 4));
+      WriteBE32(idat_addr, new_idat_length);
+      WriteBE32(idat_addr + new_idat_length + 8, lodepng_crc32(idat_addr + 4, new_idat_length + 4));
       uint8_t* idat_end = idat_addr + idat_length + 12;
       memmove(idat_addr + new_idat_length + 12, idat_end, fp_ + size_ - idat_end);
       size_ -= idat_length - new_idat_length;

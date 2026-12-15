@@ -2,19 +2,33 @@
 
 #include <algorithm>
 #include <csetjmp>  // for mozjpeg error handling
-#include <iostream>
+#include <cstring>
 
 #include <mozjpeg/jpeglib.h>
 
+#include "../log.h"
+#include "../bytes.h"
+#include "../utils.h"
+#include "../options.h"
+
 const uint8_t Jpeg::header_magic[] = { 0xFF, 0xD8, 0xFF };
-bool Jpeg::keep_exif_ = false;
-bool Jpeg::keep_icc_profile_ = false;
-bool Jpeg::keep_all_metadata_ = false;
-bool Jpeg::force_arithmetic_coding_ = false;
 
 namespace {
 
-jmp_buf setjmp_buffer;
+// One jump buffer per thread: with -p several JPEGs are decoded concurrently and a
+// shared buffer would make one thread longjmp into another thread's stack.
+thread_local jmp_buf setjmp_buffer;
+
+bool StartsWith(const jpeg_saved_marker_ptr marker, const char* prefix, size_t prefix_size) {
+  return marker->data_length >= prefix_size && memcmp(marker->data, prefix, prefix_size) == 0;
+}
+
+// An APP1 segment holding XMP: the main packet or a part of extended XMP.
+bool IsXmpSegment(const jpeg_saved_marker_ptr marker) {
+  static const char kXmp[] = "http://ns.adobe.com/xap/1.0/";              // followed by NUL
+  static const char kExtendedXmp[] = "http://ns.adobe.com/xmp/extension/";  // followed by NUL
+  return StartsWith(marker, kXmp, sizeof(kXmp)) || StartsWith(marker, kExtendedXmp, sizeof(kExtendedXmp));
+}
 
 void mozjpeg_error_handler(j_common_ptr cinfo) {
   (*cinfo->err->output_message)(cinfo);
@@ -26,7 +40,7 @@ void mozjpeg_error_handler(j_common_ptr cinfo) {
 }
 
 void CompressJpeg(const j_decompress_ptr srcinfo, jvirt_barray_ptr* coef_arrays, bool baseline, bool arithmetic,
-                  bool keep_exif, uint8_t** outbuffer, unsigned long* outsize) {
+                  bool keep_exif, bool keep_app2, uint8_t** outbuffer, unsigned long* outsize) {
   jpeg_compress_struct dstinfo;
   dstinfo.client_data = &dstinfo;
 
@@ -36,7 +50,7 @@ void CompressJpeg(const j_decompress_ptr srcinfo, jvirt_barray_ptr* coef_arrays,
 
   jpeg_create_compress(&dstinfo);
 
-  if (is_verbose) {
+  if (GetOptions().verbose) {
     dstinfo.err->trace_level++;
   }
   if (baseline) {
@@ -61,9 +75,13 @@ void CompressJpeg(const j_decompress_ptr srcinfo, jvirt_barray_ptr* coef_arrays,
   jpeg_write_coefficients(&dstinfo, coef_arrays);
 
   for (auto marker = srcinfo->marker_list; marker; marker = marker->next) {
-    if (keep_exif || marker->marker != JPEG_APP0 + 1) {
-      jpeg_write_marker(&dstinfo, marker->marker, marker->data, marker->data_length);
-    }
+    // APP1 is always read (Exif orientation warning): Exif and XMP segments are written back when kept.
+    if (marker->marker == JPEG_APP0 + 1 && !keep_exif && !(GetOptions().keep_xmp && IsXmpSegment(marker)))
+      continue;
+    // APP2 is always read (to detect MPF) but only written back when ICC profiles / all metadata are kept.
+    if (marker->marker == JPEG_APP0 + 2 && !keep_app2)
+      continue;
+    jpeg_write_marker(&dstinfo, marker->marker, marker->data, marker->data_length);
   }
 
   /* Finish compression and release memory */
@@ -94,27 +112,43 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
 
   // Always save exif to show warning if orientation might change.
   jpeg_save_markers(&srcinfo, JPEG_APP0 + 1, 0xFFFF);
-  if (keep_icc_profile_ || keep_all_metadata_) {
-    jpeg_save_markers(&srcinfo, JPEG_APP0 + 2, 0xFFFF);
-  }
-  if (keep_all_metadata_) {
+  // Always save APP2: it holds both ICC profiles and the MPF index checked below.
+  jpeg_save_markers(&srcinfo, JPEG_APP0 + 2, 0xFFFF);
+  if (GetOptions().jpeg.keep_all_metadata) {
     // Save the rest APPn markers.
     for (int i = 3; i < 16; i++)
       jpeg_save_markers(&srcinfo, JPEG_APP0 + i, 0xFFFF);
     // Save comments.
     jpeg_save_markers(&srcinfo, JPEG_COM, 0xFFFF);
+  } else if (GetOptions().jpeg.keep_iptc) {
+    // IPTC lives in APP13 ("Photoshop 3.0"); every saved marker that CompressJpeg does not filter is written back.
+    jpeg_save_markers(&srcinfo, JPEG_APP0 + 13, 0xFFFF);
   }
 
   jpeg_read_header(&srcinfo, true);
 
-  if (!keep_exif_ && !keep_all_metadata_) {
+  // MPF (multi-picture format: MPO stereo images, Ultra HDR gain maps, ...) stores further images after the first
+  // EOI and locates them by offsets relative to this marker. Re-encoding the first image would invalidate those
+  // offsets and dropping the data after EOI would lose the images, so leave such files alone.
+  for (auto marker = srcinfo.marker_list; marker; marker = marker->next) {
+    if (marker->marker == JPEG_APP0 + 2 && marker->data_length >= 4 && memcmp(marker->data, "MPF\0", 4) == 0) {
+      VerbosePrint("JPEG contains MPF data, skip.");
+      jpeg_destroy_decompress(&srcinfo);
+      return Format::Leanify(size_leanified);
+    }
+  }
+
+  if (!GetOptions().jpeg.keep_exif && !GetOptions().jpeg.keep_all_metadata) {
     for (auto marker = srcinfo.marker_list; marker; marker = marker->next) {
       if (marker->marker == JPEG_APP0 + 1) {
         // Tag number: 0x0112, data format: unsigned short(3), number of components: 1
         const uint8_t kExifOrientation[] = { 0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00 };
         const uint8_t kExifOrientationMotorola[] = { 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01 };
         uint8_t* start = marker->data;
-        uint8_t* end = start + marker->data_length;
+        // The 2-byte value follows the 8-byte pattern, so a match must end at least 2 bytes before the marker does.
+        if (marker->data_length < sizeof(kExifOrientation) + 2)
+          break;
+        uint8_t* end = start + marker->data_length - 2;
         uint8_t* orientation_tag = std::search(start, end, kExifOrientation, std::end(kExifOrientation));
         bool big_endian = false;
         if (orientation_tag == end) {
@@ -122,14 +156,12 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
           big_endian = orientation_tag != end;
         }
         if (orientation_tag != end) {
-          uint16_t orientation = *reinterpret_cast<uint16_t*>(orientation_tag + sizeof(kExifOrientation));
-          if (big_endian)
-            orientation = ((orientation >> 8) | (orientation << 8)) & 0xFFFF;
+          const uint8_t* value = orientation_tag + sizeof(kExifOrientation);
+          uint16_t orientation = big_endian ? ReadBE16(value) : ReadLE16(value);
           // Only show warning if it's not the default upper left.
           if (orientation != 1) {
-            std::cout << "Warning: The Exif being removed contains orientation data, result image might have wrong "
-                         "orientation, use --keep-exif to keep Exif."
-                      << std::endl;
+            LogInfo("Warning: The Exif being removed contains orientation data, result image might have wrong "
+                    "orientation, use --keep-exif to keep Exif.");
           }
         }
         break;
@@ -140,23 +172,27 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   /* Read source file as DCT coefficients */
   auto coef_arrays = jpeg_read_coefficients(&srcinfo);
 
+  // Raw malloc'ed buffers on purpose: mozjpeg reports errors by longjmp back to the setjmp above, and a longjmp that
+  // skips the destructor of an object like unique_ptr is undefined behaviour. A corrupt file can at worst leak them.
   uint8_t* outbuffer = nullptr;
   unsigned long outsize = 0;
 
   // Try progressive unless fast mode.
-  if (!is_fast) {
-    CompressJpeg(&srcinfo, coef_arrays, false, srcinfo.arith_code || force_arithmetic_coding_,
-                 keep_all_metadata_ || keep_exif_, &outbuffer, &outsize);
+  if (!GetOptions().fast) {
+    CompressJpeg(&srcinfo, coef_arrays, false, srcinfo.arith_code || GetOptions().jpeg.force_arithmetic_coding,
+                 GetOptions().jpeg.keep_all_metadata || GetOptions().jpeg.keep_exif, GetOptions().jpeg.keep_all_metadata || GetOptions().keep_icc_profile, &outbuffer, &outsize);
   }
 
   // Try baseline if fast mode or small file.
-  if (is_fast || size_ < 32768) {
+  if (GetOptions().fast || size_ < 32768) {
     uint8_t* baseline_buffer = nullptr;
     unsigned long baseline_size = 0;
 
-    CompressJpeg(&srcinfo, coef_arrays, true, srcinfo.arith_code || force_arithmetic_coding_,
-                 keep_all_metadata_ || keep_exif_, &baseline_buffer, &baseline_size);
-    if (baseline_size < outsize) {
+    CompressJpeg(&srcinfo, coef_arrays, true, srcinfo.arith_code || GetOptions().jpeg.force_arithmetic_coding,
+                 GetOptions().jpeg.keep_all_metadata || GetOptions().jpeg.keep_exif, GetOptions().jpeg.keep_all_metadata || GetOptions().keep_icc_profile, &baseline_buffer,
+                 &baseline_size);
+    // In fast mode there is no progressive result yet (outbuffer is null, outsize 0).
+    if (!outbuffer || baseline_size < outsize) {
       free(outbuffer);
       outbuffer = baseline_buffer;
       outsize = baseline_size;
@@ -166,11 +202,27 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   }
 
   (void)jpeg_finish_decompress(&srcinfo);
+
+  // Data after EOI (e.g. the video of a motion photo) is not part of the image and would be dropped by re-encoding.
+  // Zero or 0xFF padding is harmless; anything else means the original must be kept.
+  bool has_trailing_data = false;
+  {
+    const uint8_t* rest = srcinfo.src->next_input_byte;
+    size_t rest_len = srcinfo.src->bytes_in_buffer;
+    has_trailing_data =
+        std::any_of(rest, rest + rest_len, [](uint8_t c) { return c != 0x00 && c != 0xFF; });
+  }
   jpeg_destroy_decompress(&srcinfo);
+  if (has_trailing_data) {
+    VerbosePrint("JPEG has data after EOI, skip.");
+    free(outbuffer);
+    outbuffer = nullptr;
+    outsize = size_;  // forces the original to be kept below
+  }
 
   fp_ -= size_leanified;
   // use mozjpeg result if it's smaller than original
-  if (outsize < size_) {
+  if (outbuffer && outsize > 0 && outsize < size_) {
     memcpy(fp_, outbuffer, outsize);
     size_ = outsize;
   } else {

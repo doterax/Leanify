@@ -2,8 +2,8 @@
 #define FORMATS_VCF_H_
 
 #include "format.h"
+#include "../options.h"
 
-extern bool is_verbose;
 
 class Vcf : public Format {
  public:

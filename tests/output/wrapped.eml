@@ -1,0 +1,11 @@
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+--XX
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAPklEQVR4Ae3OARUAEADFwA+S6t9B
+DHB7C3A9mSM5556RgwICAgICAgJ6GwQEBAQEBAQEBAQEBAQEBAQEBLQANBwC+qdCIXYAAAAASUVO
+RK5CYII=
+--XX--
