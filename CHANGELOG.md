@@ -1,10 +1,27 @@
-# Unreleased
+# 0.5.0 (2026-12-15)
+
+Leanify 0.5.0 is the first big release of the maintained fork. It fixes many crashes and silent data-loss bugs on
+malformed or unusual input (tar, ZIP, PE, SWF, JPEG, PNG/APNG, JSON, SVG, …). It adds WOFF and ICNS, and new options
+to write to another file, keep the modification time, filter by extension and keep more metadata. It also ships Linux
+and Windows ARM64 binaries. Building now needs a C++20 compiler.
+
+**Upgrading from 0.4.x**
+
++ Building needs a C++20 compiler: gcc 11+, clang 12+, Apple Clang 13+ or Visual Studio 2019 16.11+.
+
++ The default maximum depth (`-d`) is 32, and decompressed data is limited per input file.
+
++ JSON output differs from 0.4.x: key order, duplicate keys and numbers are kept as written.
+
++ The exit code is non-zero when a file cannot be read or written or a path does not exist; scripts that ignored
+  such errors now see them.
+
++ Library (`-l`) entries made by 0.4.x are not reused: the cache key includes the version.
+
+## Security and data-loss fixes
 
 + Security and data-loss fixes: out-of-bounds reads and writes on malformed tar, Lua, PE, gzip, ZIP, ICO and PNG input;
   JPEG crash in parallel mode; encrypted ZIP members no longer modified.
-
-+ JSON is minified without reordering keys or changing numbers (big integers, decimal digits are kept exactly, and
-  floats such as `1.0` stay floats).
 
 + Files are left untouched where changes would break them: signed PE files, PE files with appended data, JPEG with
   MPF data or data after the image, XML using DTD entities.
@@ -19,14 +36,10 @@
 
 + Written files keep their permissions, symlinks and hard links; temp files no longer clash with existing files.
 
-+ Default maximum depth is 32, and decompressed data is limited per input file (zip bombs).
-
 + Fast mode (`-f`) no longer truncates JPEG files to 0 bytes (present since 2018).
 
 + Uncompressed SWF files inside archives are no longer corrupted when recompression does not help; a vCard photo
   line without a `:` at the end of the file no longer makes the result one byte larger.
-
-+ Warnings and verbose output from parallel workers (`-p`) no longer interleave within a line.
 
 + More fixes for malformed or unusual input: a ZIP entry reaching into the central directory no longer crashes;
   concatenated tar archives (`cat a.tar b.tar`) keep the second archive; RDB keeps data after the last listed file;
@@ -36,25 +49,21 @@
 + SVG: `x`/`y` on `tspan` are kept (multi-line text), defaults are kept when an ancestor's `style` or a style sheet
   sets the property, and empty masks, patterns and other elements are kept when something refers to them.
 
-+ Non-ASCII names of embedded files (RDB entries, PE resources) are shown correctly on Windows; no iconv dependency.
-
-+ Exit code is non-zero when a file cannot be read or written or a path does not exist.
-
-+ Paths: wildcard patterns (`*`, `?`, `[...]`, `**`) work on every platform, also when quoted; non-ASCII paths
-  given on the Windows command line no longer crash; an unreadable subdirectory is reported and skipped instead of
-  aborting the run; a file given twice (or via hard links) is processed once; junction loops are not followed.
-
-+ New format: WOFF fonts (`.woff`), also embedded in HTML/CSS/JS as `data:font/woff`,
-  `data:application/font-woff` or `data:application/x-font-woff`. Fixes https://github.com/JayXon/Leanify/issues/24.
-
-+ New format: Apple Icon Image (`.icns`). PNG images inside are leanified and the `TOC ` is updated.
-
 + Animated PNGs (APNG) are no longer garbled: the colour type, bit depth and palette that the other frames depend on
   are kept. Fixes https://github.com/JayXon/Leanify/issues/63.
 
 + UPX-packed and other PE files with data in the header area keep their headers: UPX executables built with MSVC
   no longer fail with "R6002 floating point support not loaded", and `upx -d` can still unpack them.
   Fixes https://github.com/JayXon/Leanify/issues/59.
+
+## New formats
+
++ New format: WOFF fonts (`.woff`), also embedded in HTML/CSS/JS as `data:font/woff`,
+  `data:application/font-woff` or `data:application/x-font-woff`. Fixes https://github.com/JayXon/Leanify/issues/24.
+
++ New format: Apple Icon Image (`.icns`). PNG images inside are leanified and the `TOC ` is updated.
+
+## New options
 
 + New `-o <file>`: write the result to another file and leave the input unchanged (one input file only).
   Fixes https://github.com/JayXon/Leanify/issues/43.
@@ -69,6 +78,27 @@
   chunk, e.g. `pHYs` for the DPI); `--keep-exif` also keeps the PNG `eXIf` chunk.
   Fixes https://github.com/JayXon/Leanify/issues/83 and https://github.com/JayXon/Leanify/issues/26.
 
+## Behaviour changes
+
++ JSON is minified without reordering keys or changing numbers (big integers, decimal digits are kept exactly, and
+  floats such as `1.0` stay floats).
+
++ Default maximum depth is 32, and decompressed data is limited per input file (zip bombs).
+
++ Exit code is non-zero when a file cannot be read or written or a path does not exist.
+
+## Paths and output
+
++ Paths: wildcard patterns (`*`, `?`, `[...]`, `**`) work on every platform, also when quoted; non-ASCII paths
+  given on the Windows command line no longer crash; an unreadable subdirectory is reported and skipped instead of
+  aborting the run; a file given twice (or via hard links) is processed once; junction loops are not followed.
+
++ Warnings and verbose output from parallel workers (`-p`) no longer interleave within a line.
+
++ Non-ASCII names of embedded files (RDB entries, PE resources) are shown correctly on Windows; no iconv dependency.
+
+## Build and platforms
+
 + Build: requires C++20 (gcc 11+, clang 12+, Visual Studio 2019 16.11+). Updated Taskflow to 4.1.0 and
   LodePNG to 20261207; zopfli/zopflipng are unchanged (already the latest fork sources).
 
@@ -79,6 +109,8 @@
   linked statically too), and CI checks it. Leanify.vcxproj builds again (it lacked formats/json.cpp).
 
 + macOS release builds run on macOS 11 and later.
+
++ Linux on ARM64: release build (`leanify-linux-arm64.tar.gz`), statically linked like the x86_64 build.
 
 
 # 0.4.10 (2026-05-20)
