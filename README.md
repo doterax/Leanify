@@ -1,25 +1,81 @@
 Leanify [![CI](https://github.com/doterax/Leanify/actions/workflows/ci.yml/badge.svg)](https://github.com/doterax/Leanify/actions) [![Download](https://img.shields.io/github/downloads/doterax/Leanify/total.svg)](https://github.com/doterax/Leanify/releases) [![Latest Release](https://img.shields.io/github/release/doterax/Leanify.svg)](https://github.com/doterax/Leanify/releases/latest) [![GitHub license](https://img.shields.io/github/license/doterax/Leanify.svg)](LICENSE)
 =======
 
-Leanify is a lightweight lossless file minifier/optimizer. It removes unnecessary data (debug information, comments, metadata, etc.) and recompress the file to reduce file size. It will not reduce image quality at all.
+Leanify is a lossless file minifier. It removes data a file does not need (debug information, comments, metadata
+and so on) and recompresses what is compressed, so the file gets smaller without losing image quality or content.
+It also works on files nested in other files, such as a PNG inside an APK inside a ZIP.
+
+This is the maintained fork of [JayXon/Leanify](https://github.com/JayXon/Leanify). See [What's new in this fork](#whats-new-in-this-fork)
+and the [changelog](CHANGELOG.md).
+
+
+## Download
+
+Get the latest version from the [releases page](https://github.com/doterax/Leanify/releases/latest). Each archive
+holds one executable, with no installer and no dependencies:
+
+| Platform | Archive |
+| --- | --- |
+| Windows x64 | `leanify-windows-x86_64.zip` |
+| Windows on ARM64 | `leanify-windows-arm64.zip` |
+| macOS, Apple Silicon (macOS 11+) | `leanify-macos-arm64.tar.gz` |
+| macOS, Intel (macOS 11+) | `leanify-macos-x86_64.tar.gz` |
+| Linux x86_64 (static, any distribution) | `leanify-linux-x86_64.tar.gz` |
+| Linux ARM64 (static, any distribution) | `leanify-linux-arm64.tar.gz` |
+
+Extract the archive and put `leanify` (`leanify.exe` on Windows) somewhere on your `PATH`. On macOS you may have to
+allow the downloaded binary first: `xattr -d com.apple.quarantine leanify`.
+
+To build it yourself, see [Compiling](#compiling).
+
+
+## Quick start
+
+```
+leanify image.png                     # optimize one file in place
+leanify -p photos                     # a whole directory, on all CPU cores
+leanify -o small.jpg big.jpg          # write the result to another file, keep the input
+leanify --ext-include png,jpg site    # only PNG and JPEG files under site
+leanify -l "*" -p assets              # reuse earlier results for files seen before
+```
+
+A file is only rewritten when the result is smaller. See [Usage](#usage) for every option.
 
 
 ## Features
 
-* Support recursive minifying. (e.g. a [PNG] inside an [APK] inside a [ZIP])
-* Support a wide variety of [file formats](#file-formats).
-* Lightweight, one file, under 1MB, no external dependency.
-* Everything is done in memory, no temporary files.
-* Cross-Platform, support Windows, Linux, Mac.
-* Support traverse directory recursively.
-* Ability to identify file format by its data instead of name.
+* Lossless: images look exactly the same, documents and archives keep their content (lossy JSON numbers and
+  changing the hidden colour of fully transparent PNG pixels can be turned off or on, see [Usage](#usage)).
+* Recursive: files inside containers are optimized too (e.g. a [PNG] inside an [APK] inside a [ZIP]).
+* A wide variety of [file formats](#file-formats), recognized by their content, not by their name.
+* One executable with no external dependencies, for Windows, macOS and Linux on x64 and ARM64.
+* Directories are processed recursively, and wildcard patterns work on every platform.
+* Parallel processing (`-p`) and a cache of processed files (`-l`).
+* Safe writes: a file is replaced atomically, and only when the result is smaller.
+
+
+## What's new in this fork
+
+* **Hardened against bad input.** Malformed and unusual files no longer crash Leanify or come out broken: every
+  format validates its structure before it changes anything, decompression is limited per input file (zip bombs),
+  and files that cannot be changed safely are left as they are (signed executables, JPEG with multi-picture data,
+  XML with DTD entities, …).
+* **New formats:** [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
+* **New options:** `-o` to write to another file, `--keep-mtime`, `--ext-include` / `--ext-exclude`, keeping XMP,
+  IPTC or any PNG chunk, lossy JSON numbers, and a library cache (`-l`).
+* **Fixed long-standing bugs**, several of them reported upstream: garbled animated PNGs, broken UPX executables, fast mode
+  emptying JPEG files, and more (see the [changelog](CHANGELOG.md)).
+* **Paths:** wildcard patterns, non-ASCII names on Windows, files given twice processed once, a non-zero exit code
+  when a file cannot be read or written.
+* **Builds:** C++20, Windows and Linux on ARM64, macOS 11+ binaries. Every change is tested on Linux, macOS and
+  Windows with gcc, clang and MSVC, under AddressSanitizer, and against golden output files.
 
 
 ## Disclaimer
 
-I'm not respossible for any consequence of using Leanify.
+Leanify is provided as is, without warranty of any kind. I'm not responsible for any consequence of using it.
 
-**PLEASE BACKUP THE FILE BEFORE USING LEANIFY!**
+**PLEASE BACK UP YOUR FILES BEFORE USING LEANIFY!**
 
 
 ## File Formats
@@ -256,14 +312,6 @@ Remove comment in `End of central directory record`.
 
 
 
-## Downloads
-
-[Stable Releases](https://github.com/doterax/Leanify/releases/)
-
-> This is a maintained fork of [JayXon/Leanify](https://github.com/JayXon/Leanify).
-
-
-
 ## Usage
 
 ```
@@ -348,6 +396,22 @@ All Windows builds link the C/C++ runtime statically: `leanify.exe` needs no DLL
 ```
 make
 ```
+
+To run the tests (golden files, the same script CI runs): `bash tests/run_tests.sh ./leanify`.
+
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+
+## Credits
+
+Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built on
+[Zopfli and ZopfliPNG](https://github.com/google/zopfli), [LodePNG](https://github.com/lvandeve/lodepng),
+[mozjpeg](https://github.com/mozilla/mozjpeg), [LZMA SDK](https://www.7-zip.org/sdk.html),
+[pugixml](https://pugixml.org/), [nlohmann/json](https://github.com/nlohmann/json),
+[CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow).
 
 
 
