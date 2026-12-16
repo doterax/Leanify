@@ -240,6 +240,15 @@ size_t Reader::InUseCount() const {
   return n;
 }
 
+bool Reader::Location(uint32_t num, uint64_t* offset, uint32_t* stream) const {
+  auto it = xref_.find(num);
+  if (it == xref_.end() || it->second.kind == XrefEntry::kFree)
+    return false;
+  *offset = it->second.kind == XrefEntry::kOffset ? it->second.offset : 0;
+  *stream = it->second.kind == XrefEntry::kCompressed ? static_cast<uint32_t>(it->second.offset) : 0;
+  return true;
+}
+
 bool Reader::Open() {
   // Header: "%PDF-" digits "." digits, at offset 0.
   if (size_ < 8 || memcmp(data_, "%PDF-", 5) != 0)
@@ -538,6 +547,8 @@ bool Reader::ParseIndirect(size_t offset, uint32_t num, uint16_t gen, bool resol
   }
   if (!lx.ReadKeyword("endobj"))
     return Fail("no 'endobj'");
+  lx.SkipWhitespace();
+  out->end = lx.pos();
   return true;
 }
 

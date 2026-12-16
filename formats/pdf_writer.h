@@ -3,7 +3,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "pdf_object.h"
@@ -49,6 +51,33 @@ struct CompactOptions {
 std::string WriteCompact(const std::string& version, const std::vector<OutObject>& objects,
                          const std::vector<size_t>& layout, const Object& trailer, const CompactOptions& options,
                          size_t* added);
+
+// Building blocks shared with the linearized writer.
+
+// "%PDF-<version>" and a binary comment line.
+std::string FileHeader(const std::string& version);
+
+// "num gen obj\n<value>[\nstream\n<data>\nendstream]\nendobj\n".
+void WriteIndirect(uint32_t num, uint16_t gen, const Object& value, bool is_stream, const uint8_t* data, size_t size,
+                   std::string* out);
+
+// One cross-reference stream entry: type 1 (field2 = offset, field3 = generation) or type 2 (field2 = object stream,
+// field3 = index in it).
+struct XrefRow {
+  uint8_t type = 0;
+  uint64_t field2 = 0;
+  uint64_t field3 = 0;
+};
+
+// An object stream |num| (generation 0, Flate) holding |members| (object number, value), one per line.
+std::string ObjectStreamObject(uint32_t num, const std::vector<std::pair<uint32_t, const Object*>>& members,
+                               ZlibCompressor compress);
+
+// An xref stream object |num| (generation 0) with |rows| (object 0, if listed, is written as the head of the free
+// list), /Size |size|, an /Index unless the rows are one run from 0, minimal field widths and the entries of |extra|
+// (trailer keys) after its own keys.
+std::string XrefStreamObject(uint32_t num, const std::map<uint32_t, XrefRow>& rows, uint64_t size, const Object& extra,
+                             ZlibCompressor compress);
 
 }  // namespace pdf
 

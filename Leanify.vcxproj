@@ -403,6 +403,7 @@
     <ClCompile Include="formats\lua.cpp" />
     <ClCompile Include="formats\mime.cpp" />
     <ClCompile Include="formats\pdf.cpp" />
+    <ClCompile Include="formats\pdf_linearize.cpp" />
     <ClCompile Include="formats\pdf_object.cpp" />
     <ClCompile Include="formats\pdf_reader.cpp" />
     <ClCompile Include="formats\pdf_writer.cpp" />
@@ -489,6 +490,7 @@
     <ClInclude Include="formats\lua.h" />
     <ClInclude Include="formats\mime.h" />
     <ClInclude Include="formats\pdf.h" />
+    <ClInclude Include="formats\pdf_linearize.h" />
     <ClInclude Include="formats\pdf_object.h" />
     <ClInclude Include="formats\pdf_reader.h" />
     <ClInclude Include="formats\pdf_writer.h" />

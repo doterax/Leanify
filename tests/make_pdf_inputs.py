@@ -291,10 +291,51 @@ def main():
                            b"/DecodeParms << /Predictor 2 /Colors 3 /Columns 64 >> ")))
     write("pdf_image_predictor.pdf", simple(objs))
 
-    # Pass-through cases: these must come out byte-identical.
+    # Linearized inputs are linearized again (unless --pdf-linearize never). The input's linearization data needn't
+    # be right: it is dropped and rebuilt.
     lin = page_objects(PAGE_TEXT)
     lin.insert(0, (9, b"<< /Linearized 1 /L 1000 /H [ 0 0 ] /O 3 /E 0 /N 1 /T 0 >>"))
     write("pdf_linearized.pdf", simple(lin))
+
+    # Three pages: a font all pages use, one pages 2 and 3 share, private images and graphics state, a thumbnail,
+    # a link annotation pointing at page 2, outlines shown at open (/PageMode /UseOutlines), /OpenAction, /Info and
+    # /ID. PDF 1.5, so object streams are tried too.
+    def text(s):
+        return zlib.compress((b"BT /F1 24 Tf 72 720 Td (" + s + b") Tj ET\n") * 10, 9)
+    w, h = 16, 12
+    img = b"/Type /XObject /Subtype /Image /Width 16 /Height 12 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+    pixels = bytes((x * 16 + y) & 0xFF for y in range(h) for x in range(w) for _ in range(3))
+    multi = [
+        (30, b"<< /Linearized 1 /L 1 /H [ 0 0 ] /O 3 /E 0 /N 3 /T 0 >>"),
+        (1, b"<< /Type /Catalog /Pages 2 0 R /Outlines 20 0 R /PageMode /UseOutlines /OpenAction [ 3 0 R /Fit ] >>"),
+        (2, b"<< /Type /Pages /Kids [ 3 0 R 6 0 R 9 0 R ] /Count 3 >>"),
+        (3, b"<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 612 792 ] /Resources << /Font << /F1 4 0 R >> "
+            b"/XObject << /Im1 12 0 R >> >> /Contents 5 0 R /Thumb 13 0 R /Annots [ 14 0 R ] >>"),
+        (4, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        (5, stream(text(b"One") + b"", b"/Filter /FlateDecode ")),
+        (6, b"<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 612 792 ] /Resources << /Font << /F1 4 0 R /F2 15 0 R >> "
+            b"/ExtGState << /G 8 0 R >> >> /Contents 7 0 R >>"),
+        (7, stream(text(b"Two"), b"/Filter /FlateDecode ")),
+        (8, b"<< /Type /ExtGState /CA 0.5 >>"),
+        (9, b"<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 612 792 ] /Resources << /Font << /F1 4 0 R /F2 15 0 R >> "
+            b"/XObject << /Im2 11 0 R >> >> /Contents 10 0 R >>"),
+        (10, stream(text(b"Three"), b"/Filter /FlateDecode ")),
+        (11, stream(zlib.compress(pixels[::-1], 9), img + b"/Filter /FlateDecode ")),
+        (12, stream(zlib.compress(pixels, 9), img + b"/Filter /FlateDecode ")),
+        (13, stream(zlib.compress(pixels, 9), b"/Width 16 /Height 12 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                    b"/Filter /FlateDecode ")),
+        (14, b"<< /Type /Annot /Subtype /Link /Rect [ 72 700 300 740 ] /Border [ 0 0 0 ] /Dest [ 6 0 R /Fit ] >>"),
+        (15, b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>"),
+        (16, b"<< /Title (Linearized test) /Producer (make_pdf_inputs.py) >>"),
+        (20, b"<< /Type /Outlines /First 21 0 R /Last 22 0 R /Count 2 >>"),
+        (21, b"<< /Title (One) /Parent 20 0 R /Next 22 0 R /Dest [ 3 0 R /Fit ] >>"),
+        (22, b"<< /Title (Two) /Parent 20 0 R /Prev 21 0 R /Dest [ 6 0 R /Fit ] >>"),
+    ]
+    write("pdf_linearized_multi.pdf", simple(multi, b"/Root 1 0 R /Info 16 0 R /ID [ <0123456789ABCDEF0123456789ABCDEF> "
+                                                  b"<0123456789ABCDEF0123456789ABCDEF> ] ",
+                                             start=b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n"))
+
+    # Pass-through cases: these must come out byte-identical.
 
     enc = page_objects(PAGE_TEXT)
     enc.append((6, b"<< /Filter /Standard /V 1 /R 2 /O (0123456789abcdef0123456789abcdef) "

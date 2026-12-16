@@ -219,8 +219,8 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   // PDF options
   app.add_option("--pdf-linearize", pdf_linearize,
                  "Linearized (fast web view) PDFs: keep (default)\n"
-                 "  leaves them unchanged, never rewrites them\n"
-                 "  without linearization (smaller).")
+                 "  writes them linearized again, never writes\n"
+                 "  them without linearization (smaller).")
       ->check(CLI::IsMember({ "keep", "never" }));
 
   // JSON options

@@ -234,14 +234,17 @@ compresses best. Embedded JPEG images (`DCTDecode`) are optimized losslessly lik
 segment (metadata, ICC profile, the Adobe color transform) is kept. `ASCIIHexDecode` and `ASCII85Decode` layers are
 removed. Identical images are stored once.
 
-Object numbers, numbers, strings, metadata (`/Info`, XMP), fonts and image pixels are kept exactly as they were. The
-result is read back and compared with the original before it is written: every object by value, every stream by its
-decoded data, JPEG images by their DCT coefficients.
+Numbers, strings, metadata (`/Info`, XMP), fonts and image pixels are kept exactly as they were, and so are object
+numbers except in linearized files. The result is read back and compared with the original before it is written:
+every object by value, every stream by its decoded data, JPEG images by their DCT coefficients.
+
+Linearized ("fast web view") files stay linearized: they are written again in page order with a new hint stream
+(ISO 32000-1 Annex F, checked against the file before it is written), renumbering the objects as linearization
+requires. `--pdf-linearize never` writes them without linearization, which is smaller. A linearized file whose pages
+inherit attributes from the page tree is left untouched, unless `--pdf-linearize never` is given.
 
 Encrypted and digitally signed files, files with data after the final `%%EOF` and files whose structure is damaged
-(cross-reference offsets that don't match, wrong stream lengths) are left untouched. Linearized ("fast web view")
-files are left untouched too, unless `--pdf-linearize never` is given: then they are rewritten without
-linearization.
+(cross-reference offsets that don't match, wrong stream lengths) are left untouched.
 
 
 #### PNG image (.png, .apng)
@@ -372,8 +375,8 @@ Usage: leanify [options] paths
                                   (comma-separated, e.g. pHYs,tEXt).
   --zip-deflate                 Try deflate even if not compressed originally.
   --pdf-linearize <keep|never>  Linearized (fast web view) PDFs: keep (default)
-                                  leaves them unchanged, never rewrites them
-                                  without linearization (smaller).
+                                  writes them linearized again, never writes
+                                  them without linearization (smaller).
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
                                   the relative error is within the tolerance.

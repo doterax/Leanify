@@ -15,6 +15,7 @@
 #include "../log.h"
 #include "jpeg.h"
 #include "pdf_object.h"
+#include "pdf_linearize.h"
 #include "pdf_reader.h"
 #include "pdf_writer.h"
 
@@ -262,16 +263,15 @@ bool SameStream(const LoadedObject& a, const LoadedObject& b) {
   return x.filters.size() == 1 && x.filters[0] == "DCTDecode" && SameJpegContent(x.data, x.size, y.data, y.size);
 }
 
-// Re-reads |out| and checks that it holds exactly |objects| (by number, generation and value, streams by decoded
-// data), |trailer| and |version|, plus |added| objects of its own (object streams, xref stream) numbered above every
-// number the document uses or references.
+// Re-reads |out| and checks that it holds exactly |objects| (by value, streams by decoded data), |trailer| and
+// |version|, and |in_use| objects in all (the writer's own object streams, xref streams, hint stream included).
 //
-// |objects| are the objects as read from the input, before identical images were merged; |merged| maps each merged
-// object to the one kept. Every original object must be found in the output, at its own number or at the number of
-// the object it was merged into, with the same value once references are mapped the same way. This checks the merges
-// themselves, not only the writer.
+// |objects| are the objects as read from the input, before identical images were merged. |moved| maps an object to
+// where the output has it: the object it was merged into, its new number in a linearized file, or both; objects it
+// doesn't list keep their number. Every original object must be found there, with the same value once references
+// are mapped the same way. This checks the merges and the renumbering themselves, not only the writer.
 bool Verify(const std::string& out, const std::string& version, const Object& trailer,
-            const std::map<ObjectKey, LoadedObject>& objects, const RefMap& merged, size_t added,
+            const std::map<ObjectKey, LoadedObject>& objects, const RefMap& moved, size_t in_use,
             std::string* reason) {
   pdf::Reader r(reinterpret_cast<const uint8_t*>(out.data()), out.size());
   if (!r.Open()) {
@@ -279,19 +279,19 @@ bool Verify(const std::string& out, const std::string& version, const Object& tr
     return false;
   }
   Object expected_trailer = trailer;
-  MapRefs(&expected_trailer, merged);
+  MapRefs(&expected_trailer, moved);
   if (r.version() != version || !pdf::Equal(r.trailer(), expected_trailer)) {
     *reason = "header or trailer differs";
     return false;
   }
-  if (r.InUseCount() != objects.size() - merged.size() + added) {
+  if (r.InUseCount() != in_use) {
     *reason = "object count differs";
     return false;
   }
   for (const auto& [key, input] : objects) {
-    const auto target = merged.count(key) ? merged.at(key) : key;
+    const auto target = moved.count(key) ? moved.at(key) : key;
     LoadedObject original = input;
-    MapRefs(&original.value, merged);
+    MapRefs(&original.value, moved);
     LoadedObject got;
     bool found = false;
     if (!r.Load(target.first, target.second, &got, &found) || !found || got.is_stream != original.is_stream) {
@@ -581,10 +581,8 @@ bool Pdf::Rewrite(std::string* out) const {
     VerbosePrint("PDF not rewritten (", reader.error(), ").");
     return false;
   }
-  if (reader.linearized() && GetOptions().pdf.linearize == Options::Pdf::Linearize::kKeep) {
-    VerbosePrint("PDF is linearized, not rewritten (see --pdf-linearize).");
-    return false;
-  }
+  // A linearized file stays linearized unless --pdf-linearize never.
+  const bool linearize = reader.linearized() && GetOptions().pdf.linearize == Options::Pdf::Linearize::kKeep;
   // A signature anywhere, even in an old revision the rewrite would drop.
   if (std::string_view(reinterpret_cast<const char*>(fp_), size_).find("/ByteRange") != std::string_view::npos) {
     VerbosePrint("PDF is signed, not rewritten.");
@@ -663,10 +661,6 @@ bool Pdf::Rewrite(std::string* out) const {
     out_objects.push_back(std::move(o));
   }
 
-  const std::vector<size_t> layout = pdf::LayoutByNumber(out_objects);
-  *out = pdf::Write(reader.version(), out_objects, layout, trailer);
-  size_t added = 0;
-
   // Object streams + xref stream (PDF 1.5): only where the file already claims 1.5 (header or catalog /Version), not
   // for PDF/A-1, and not in fast mode (they need compression).
   bool compact = !GetOptions().fast && version >= 15 && !MayBePdfA1(catalog, objects);
@@ -675,7 +669,47 @@ bool Pdf::Rewrite(std::string* out) const {
                            "DL", "N", "First", "Extends" })
     if (trailer.Find(key))
       compact = false;
-  if (compact) {
+  RefMap moved = merged;
+  size_t added = 0;
+  if (linearize) {
+    // Linearizing renumbers every object; a reference to a missing object could then hit an existing one.
+    if (!missing.empty()) {
+      VerbosePrint("PDF is linearized, not rewritten (references to missing objects).");
+      return false;
+    }
+    pdf::LinearizeOptions lin_options;
+    lin_options.compress = GetOptions().fast ? nullptr : ZopfliZlibVector;
+    std::map<ObjectKey, ObjectKey> renumber;
+    std::string why;
+    if (!pdf::WriteLinearized(reader.version(), out_objects, trailer, lin_options, out, &renumber, &added, &why)) {
+      VerbosePrint("PDF is linearized, not rewritten (", why, ").");
+      return false;
+    }
+    if (compact) {
+      lin_options.object_streams = true;
+      std::string packed;
+      std::map<ObjectKey, ObjectKey> packed_renumber;
+      size_t packed_added = 0;
+      if (pdf::WriteLinearized(reader.version(), out_objects, trailer, lin_options, &packed, &packed_renumber,
+                               &packed_added, &why) &&
+          packed.size() < out->size()) {
+        *out = std::move(packed);
+        renumber = std::move(packed_renumber);
+        added = packed_added;
+      }
+    }
+    for (const auto& [key, obj] : originals)
+      moved[key] = renumber.at(merged.count(key) ? merged.at(key) : key);
+    if (out->size() >= size_) {
+      VerbosePrint("PDF: linearized result is not smaller, not rewritten.");
+      return false;
+    }
+  } else {
+    const std::vector<size_t> layout = pdf::LayoutByNumber(out_objects);
+    *out = pdf::Write(reader.version(), out_objects, layout, trailer);
+  }
+  if (compact && !linearize) {
+    const std::vector<size_t> layout = pdf::LayoutByNumber(out_objects);
     uint32_t max_num = 0;
     for (const auto& [key, obj] : originals)
       max_num = std::max(max_num, key.first);
@@ -698,7 +732,9 @@ bool Pdf::Rewrite(std::string* out) const {
     return false;
 
   std::string reason;
-  if (!Verify(*out, reader.version(), reader.trailer(), originals, merged, added, &reason)) {
+  if (!Verify(*out, reader.version(), reader.trailer(), originals, moved, originals.size() - merged.size() + added,
+              &reason) ||
+      (linearize && !pdf::CheckLinearization(*out, &reason))) {
     LogError("PDF rewrite failed verification (", reason, "), file left unchanged.");
     return false;
   }

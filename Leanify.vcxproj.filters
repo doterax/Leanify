@@ -234,6 +234,9 @@
     <ClCompile Include="formats\pdf.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="formats\pdf_linearize.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
     <ClCompile Include="formats\pdf_object.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
@@ -348,6 +351,9 @@
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\pdf.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\pdf_linearize.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\pdf_object.h">

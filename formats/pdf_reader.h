@@ -18,6 +18,9 @@ struct LoadedObject {
   bool is_stream = false;
   const uint8_t* data = nullptr;
   size_t size = 0;
+  // For an object stored at an offset (not in an object stream): where the next object may start, just past
+  // "endobj" and the whitespace after it.
+  size_t end = 0;
 };
 
 // Reads the structure of a PDF: header, cross-reference sections (classic tables, xref streams, hybrid files, /Prev
@@ -39,6 +42,9 @@ class Reader {
   bool linearized() const { return linearized_; }
   // Object numbers with an in-use entry.
   size_t InUseCount() const;
+  // Where object |num| is: at byte |*offset| (*stream = 0), or inside object stream |*stream|. False if free or
+  // missing.
+  bool Location(uint32_t num, uint64_t* offset, uint32_t* stream) const;
 
   // Loads object |num| with generation |gen|. *found is false (and the call succeeds) when the reference is to a free
   // or missing object, which reads as null.
