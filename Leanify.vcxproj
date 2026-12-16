@@ -402,6 +402,10 @@
     <ClCompile Include="formats\json.cpp" />
     <ClCompile Include="formats\lua.cpp" />
     <ClCompile Include="formats\mime.cpp" />
+    <ClCompile Include="formats\pdf.cpp" />
+    <ClCompile Include="formats\pdf_object.cpp" />
+    <ClCompile Include="formats\pdf_reader.cpp" />
+    <ClCompile Include="formats\pdf_writer.cpp" />
     <ClCompile Include="formats\pe.cpp" />
     <ClCompile Include="formats\png.cpp" />
     <ClCompile Include="formats\rdb.cpp" />
@@ -484,6 +488,10 @@
     <ClInclude Include="formats\json.h" />
     <ClInclude Include="formats\lua.h" />
     <ClInclude Include="formats\mime.h" />
+    <ClInclude Include="formats\pdf.h" />
+    <ClInclude Include="formats\pdf_object.h" />
+    <ClInclude Include="formats\pdf_reader.h" />
+    <ClInclude Include="formats\pdf_writer.h" />
     <ClInclude Include="formats\pe.h" />
     <ClInclude Include="formats\png.h" />
     <ClInclude Include="formats\rdb.h" />

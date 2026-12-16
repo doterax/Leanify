@@ -1,3 +1,11 @@
+# Unreleased
+
++ New format: PDF ([#18](https://github.com/JayXon/Leanify/issues/18)). Files are rewritten as one revision: Flate
+  streams recompressed by Zopfli, embedded JPEGs optimized losslessly, image predictors tuned, ASCII filters removed,
+  duplicate images merged and, for PDF 1.5+, small objects packed into object streams. The result is re-read and
+  compared with the original before it is written. Encrypted, signed, damaged and (by default) linearized files are
+  left untouched. New option `--pdf-linearize`.
+
 # 0.5.0 (2026-12-15)
 
 Leanify 0.5.0 is the first big release of the maintained fork. It fixes many crashes and silent data-loss bugs on

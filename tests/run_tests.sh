@@ -357,6 +357,8 @@ meta_check "--keep-exif" jpeg_metadata.jpg "Exif" -- "Photoshop" "a comment"
 meta_check "--keep-xmp" jpeg_metadata.jpg "xap/1.0" -- "Exif" "Photoshop" "a comment"
 meta_check "--keep-iptc" jpeg_metadata.jpg "Photoshop" -- "Exif" "xap/1.0" "a comment"
 meta_check "--jpeg-keep-all" jpeg_metadata.jpg "Exif" "xap/1.0" "Photoshop" "a comment"
+# The golden file checks that a linearized PDF passes through by default; "never" rewrites it without linearization.
+meta_check "--pdf-linearize never" pdf_linearized.pdf "/Catalog" -- "/Linearized" "Hello, Leanify"
 
 if $OPT_OK; then
     echo "PASSED: Output options test"

@@ -31,5 +31,6 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
       << ";png_keep=";
   for (const auto& chunk : png.keep_chunks)
     tag << chunk << ',';
+  tag << ";pdf_linearize=" << static_cast<int>(pdf.linearize);
   return tag.str();
 }

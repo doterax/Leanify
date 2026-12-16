@@ -134,6 +134,7 @@ struct Request {
 // version, invalid arguments).
 std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Request* request) {
   bool png_lossless_transparent = false;
+  std::string pdf_linearize = "keep";
 
 #ifdef _WIN32
   request->pause = !getenv("PROMPT");
@@ -215,6 +216,13 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   app.add_flag("--zip-deflate", options->zip.force_deflate,
                "Try deflate even if not compressed originally.");
 
+  // PDF options
+  app.add_option("--pdf-linearize", pdf_linearize,
+                 "Linearized (fast web view) PDFs: keep (default)\n"
+                 "  leaves them unchanged, never rewrites them\n"
+                 "  without linearization (smaller).")
+      ->check(CLI::IsMember({ "keep", "never" }));
+
   // JSON options
   app.add_option("--json-lossy", options->json_lossy_tolerance,
                  "Enable lossy JSON number optimisation with given relative tolerance.\n"
@@ -244,6 +252,7 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
     request->pause = false;
 
   options->png.lossy_transparent = !png_lossless_transparent;
+  options->pdf.linearize = pdf_linearize == "never" ? Options::Pdf::Linearize::kNever : Options::Pdf::Linearize::kKeep;
   // Sorted and unique, so that the cache tag does not depend on how the list was written.
   auto& chunks = options->png.keep_chunks;
   std::sort(chunks.begin(), chunks.end());

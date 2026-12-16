@@ -45,6 +45,12 @@ struct Options {
     bool force_deflate = false;
   } zip;
 
+  struct Pdf {
+    // Linearized ("fast web view") input. kKeep: pass it through unchanged (re-linearizing is not implemented yet).
+    // kNever: rewrite it without linearization.
+    enum class Linearize { kKeep, kNever } linearize = Linearize::kKeep;
+  } pdf;
+
   // JSON lossy optimisation tolerance (relative). 0 = lossless: comments and whitespace only. > 0 = numbers are also
   // shortened within this relative tolerance.
   double json_lossy_tolerance = 0.0;

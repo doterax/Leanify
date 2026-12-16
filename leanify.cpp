@@ -23,6 +23,7 @@
 #include "formats/json.h"
 #include "formats/lua.h"
 #include "formats/mime.h"
+#include "formats/pdf.h"
 #include "formats/pe.h"
 #include "formats/png.h"
 #include "formats/rdb.h"
@@ -150,6 +151,7 @@ const MagicRule kMagicRules[] = {
   MAGIC_RULE("Lua", Lua::header_magic, Lua),
   MAGIC_RULE("ZIP", Zip::header_magic, Zip),
   MAGIC_RULE("PE", Pe::header_magic, Pe),
+  MAGIC_RULE("PDF", Pdf::header_magic, Pdf),
   MAGIC_RULE("GZ", Gz::header_magic, Gz),
   MAGIC_RULE("ICO", Ico::header_magic, Ico),
   MAGIC_RULE("ICNS", Icns::header_magic, Icns),

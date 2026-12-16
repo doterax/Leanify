@@ -60,7 +60,8 @@ A file is only rewritten when the result is smaller. See [Usage](#usage) for eve
   format validates its structure before it changes anything, decompression is limited per input file (zip bombs),
   and files that cannot be changed safely are left as they are (signed executables, JPEG with multi-picture data,
   XML with DTD entities, …).
-* **New formats:** [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
+* **New formats:** [PDF](#pdf-document-pdf), [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and
+  [Apple icons](#apple-icon-image-icns).
 * **New options:** `-o` to write to another file, `--keep-mtime`, `--ext-include` / `--ext-exclude`, keeping XMP,
   IPTC or any PNG chunk, lossy JSON numbers, and a library cache (`-l`).
 * **Fixed long-standing bugs**, several of them reported upstream: garbled animated PNGs, broken UPX executables, fast mode
@@ -220,6 +221,29 @@ Signed files (Authenticode), files with data appended after the last section (in
 and malformed files are left untouched.
 
 
+#### PDF document (.pdf)
+
+The file is rewritten as a single revision: old revisions of incrementally updated files, unreferenced objects and
+padding are dropped. Files that declare PDF 1.5 or later get their small objects packed into compressed object
+streams and a compressed cross-reference stream; older files (and PDF/A-1, which forbids them) keep a plain
+cross-reference table.
+
+Streams: `FlateDecode` data is recompressed with Zopfli, and streams without a filter are compressed when that is
+smaller (except XMP metadata, which stays readable). Images compressed with `FlateDecode` get the PNG predictor that
+compresses best. Embedded JPEG images (`DCTDecode`) are optimized losslessly like [JPEG] files, but every marker
+segment (metadata, ICC profile, the Adobe color transform) is kept. `ASCIIHexDecode` and `ASCII85Decode` layers are
+removed. Identical images are stored once.
+
+Object numbers, numbers, strings, metadata (`/Info`, XMP), fonts and image pixels are kept exactly as they were. The
+result is read back and compared with the original before it is written: every object by value, every stream by its
+decoded data, JPEG images by their DCT coefficients.
+
+Encrypted and digitally signed files, files with data after the final `%%EOF` and files whose structure is damaged
+(cross-reference offsets that don't match, wrong stream lengths) are left untouched. Linearized ("fast web view")
+files are left untouched too, unless `--pdf-linearize never` is given: then they are rewritten without
+linearization.
+
+
 #### PNG image (.png, .apng)
 
 Remove all ancillary chunks except for:
@@ -347,6 +371,9 @@ Usage: leanify [options] paths
   --png-keep <list>             Do not remove these PNG chunks
                                   (comma-separated, e.g. pHYs,tEXt).
   --zip-deflate                 Try deflate even if not compressed originally.
+  --pdf-linearize <keep|never>  Linearized (fast web view) PDFs: keep (default)
+                                  leaves them unchanged, never rewrites them
+                                  without linearization (smaller).
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
                                   the relative error is within the tolerance.
@@ -416,6 +443,7 @@ Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built 
 
 
 [APK]: #apk-file-apk
+[JPEG]: #jpeg-image-jpeg-jpg-jpe-jif-jfif-jfi-thm
 [JSON]: #json-document-json
 [PNG]: #png-image-png-apng
 [tar]: #tar-archive-tar
