@@ -60,7 +60,8 @@ A file is only rewritten when the result is smaller. See [Usage](#usage) for eve
   format validates its structure before it changes anything, decompression is limited per input file (zip bombs),
   and files that cannot be changed safely are left as they are (signed executables, JPEG with multi-picture data,
   XML with DTD entities, …).
-* **New formats:** [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
+* **New formats:** [WebP](#webp-image-webp) images, [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and
+  [Apple icons](#apple-icon-image-icns).
 * **New options:** `-o` to write to another file, `--keep-mtime`, `--ext-include` / `--ext-exclude`, keeping XMP,
   IPTC or any PNG chunk, lossy JSON numbers, and a library cache (`-l`).
 * **Fixed long-standing bugs**, several of them reported upstream: garbled animated PNGs, broken UPX executables, fast mode
@@ -272,6 +273,23 @@ Remove empty text element and container element.
 Leanify all files inside.
 
 
+#### WebP image (.webp)
+
+Lossless: every pixel stays exactly the same, including the hidden colors of fully transparent pixels.
+
+Re-encode lossless images (`VP8L`), also the frames of animations, at maximum effort with
+[libwebp](https://chromium.googlesource.com/webm/libwebp).
+
+Re-encode the alpha plane of lossy images (`ALPH`) losslessly, trying every prediction filter; drop it when the image
+is fully opaque. Lossy image data (`VP8`) is never re-encoded.
+
+Remove `EXIF`, `XMP` and ICC profiles unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`, and unknown chunks.
+A still image that no longer needs the extended format (`VP8X`) is written in the simple one.
+
+Every re-encoded image is decoded and compared with the original before it is used. Fast mode (`-f`) only removes
+metadata.
+
+
 #### WOFF font (.woff)
 
 Recompress every font table and the extended metadata with `Zopfli`; uncompressed tables are compressed when that
@@ -333,9 +351,10 @@ Usage: leanify [options] paths
                                   inside archives are not filtered.
   --ext-exclude <list>          Skip files with these extensions
                                   (comma-separated, e.g. xml,jar).
-  --keep-exif                   Do not remove Exif (JPEG APP1, PNG eXIf).
+  --keep-exif                   Do not remove Exif (JPEG APP1, PNG eXIf, WebP
+                                  EXIF).
   --keep-icc                    Do not remove ICC profile.
-  --keep-xmp                    Do not remove XMP metadata (JPEG, PNG).
+  --keep-xmp                    Do not remove XMP metadata (JPEG, PNG, WebP).
   --keep-iptc                   Do not remove IPTC metadata (JPEG APP13).
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
@@ -409,7 +428,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built on
 [Zopfli and ZopfliPNG](https://github.com/google/zopfli), [LodePNG](https://github.com/lvandeve/lodepng),
-[mozjpeg](https://github.com/mozilla/mozjpeg), [LZMA SDK](https://www.7-zip.org/sdk.html),
+[mozjpeg](https://github.com/mozilla/mozjpeg), [libwebp](https://chromium.googlesource.com/webm/libwebp), [LZMA SDK](https://www.7-zip.org/sdk.html),
 [pugixml](https://pugixml.org/), [nlohmann/json](https://github.com/nlohmann/json),
 [CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow).
 

@@ -29,6 +29,7 @@
 #include "formats/swf.h"
 #include "formats/tar.h"
 #include "formats/vcf.h"
+#include "formats/webp.h"
 #include "formats/woff.h"
 #include "formats/xml.h"
 #include "formats/zip.h"
@@ -205,6 +206,11 @@ std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const stri
       VerbosePrint(rule.name, " detected.");
       return rule.make(file_pointer, file_size, depth);
     }
+  }
+
+  if (Webp::IsWebp(file_pointer, file_size)) {
+    VerbosePrint("WebP detected.");
+    return std::make_unique<Webp>(file_pointer, file_size, depth);
   }
 
   // Formats without magic are probed last, cheapest first.

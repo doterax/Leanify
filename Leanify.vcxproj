@@ -163,7 +163,7 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableLanguageExtensions>false</DisableLanguageExtensions>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeaderFile />
@@ -180,7 +180,7 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableLanguageExtensions>false</DisableLanguageExtensions>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeaderFile />
@@ -197,7 +197,7 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableLanguageExtensions>false</DisableLanguageExtensions>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeaderFile />
@@ -228,7 +228,7 @@
       <DisableSpecificWarnings>4530;4577</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>None</DebugInformationFormat>
       <OmitFramePointers>true</OmitFramePointers>
       <DisableLanguageExtensions>false</DisableLanguageExtensions>
@@ -264,7 +264,7 @@
       <DisableSpecificWarnings>4530;4577</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <InlineFunctionExpansion>Default</InlineFunctionExpansion>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -301,7 +301,7 @@
       <DisableSpecificWarnings>4530;4267;4244;4577</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>None</DebugInformationFormat>
       <OmitFramePointers>true</OmitFramePointers>
       <DisableLanguageExtensions>false</DisableLanguageExtensions>
@@ -336,7 +336,7 @@
       <DisableSpecificWarnings>4530;4267;4244;4577</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>None</DebugInformationFormat>
       <OmitFramePointers>true</OmitFramePointers>
       <DisableLanguageExtensions>false</DisableLanguageExtensions>
@@ -372,7 +372,7 @@
       <DisableSpecificWarnings>4530;4267;4244;4577</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
-      <AdditionalIncludeDirectories>$(ProjectDir)lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)lib;$(ProjectDir)lib\libwebp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <InlineFunctionExpansion>Default</InlineFunctionExpansion>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <DebugInformationFormat>None</DebugInformationFormat>
@@ -408,6 +408,7 @@
     <ClCompile Include="formats\swf.cpp" />
     <ClCompile Include="formats\tar.cpp" />
     <ClCompile Include="formats\vcf.cpp" />
+    <ClCompile Include="formats\webp.cpp" />
     <ClCompile Include="formats\woff.cpp" />
     <ClCompile Include="formats\xml.cpp" />
     <ClCompile Include="formats\zip.cpp" />
@@ -447,6 +448,145 @@
     <ClCompile Include="lib\mozjpeg\jmemnobs.c" />
     <ClCompile Include="lib\mozjpeg\jsimd_none.c" />
     <ClCompile Include="lib\mozjpeg\jutils.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_cpu.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_csp.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_dsp.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_gamma.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_neon.c" />
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dec\alpha_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\buffer_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\frame_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\idec_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\io_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\quant_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\tree_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\vp8_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\vp8l_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dec\webp_dec.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cost.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\cost_mips32.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\cost_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\cost_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\cost_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\cpu.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_clip_tables.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_mips32.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\dec_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\enc_mips32.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\enc_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\enc_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\enc_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\enc_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\enc_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\filters.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\filters_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\filters_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\filters_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\filters_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_avx2.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-mavx2 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_avx2.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-mavx2 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_mips32.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_mips32.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\ssim.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\ssim_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_msa.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_mips32.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_mips_dsp_r2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_neon.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_sse2.c" />
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_sse41.c">
+      <AdditionalOptions Condition="'$(Configuration)'=='Clang-Release'">-msse4.1 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\alpha_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\analysis_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\backward_references_cost_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\backward_references_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\config_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\cost_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\filter_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\frame_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\histogram_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\iterator_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\near_lossless_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\picture_csp_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\picture_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\picture_psnr_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\picture_rescale_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\picture_tools_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\predictor_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\quant_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\syntax_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\token_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\tree_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\vp8l_enc.c" />
+    <ClCompile Include="lib\libwebp\src\enc\webp_enc.c" />
+    <ClCompile Include="lib\libwebp\src\utils\bit_reader_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\bit_writer_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\color_cache_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\filters_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\huffman_encode_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\huffman_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\palette.c" />
+    <ClCompile Include="lib\libwebp\src\utils\quant_levels_dec_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\quant_levels_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\random_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\rescaler_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\thread_utils.c" />
+    <ClCompile Include="lib\libwebp\src\utils\utils.c">
+      <ObjectFileName>$(IntDir)webp_utils.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="lib\pugixml\pugixml.cpp" />
     <ClCompile Include="lib\zopfli\blocksplitter.c" />
     <ClCompile Include="lib\zopfli\cache.c" />
@@ -490,6 +630,7 @@
     <ClInclude Include="formats\swf.h" />
     <ClInclude Include="formats\tar.h" />
     <ClInclude Include="formats\vcf.h" />
+    <ClInclude Include="formats\webp.h" />
     <ClInclude Include="formats\woff.h" />
     <ClInclude Include="formats\xml.h" />
     <ClInclude Include="formats\zip.h" />

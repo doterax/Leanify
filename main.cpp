@@ -180,9 +180,9 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                  "Use library to store and reuse already compressed files.\n"
                  "  Set * will automatically use temporary folder.");
 
-  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf).");
+  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf, WebP EXIF).");
   app.add_flag("--keep-icc", options->keep_icc_profile, "Do not remove ICC profile.");
-  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG).");
+  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG, WebP).");
   app.add_flag("--keep-iptc", options->jpeg.keep_iptc, "Do not remove IPTC metadata (JPEG APP13).");
 
   // JPEG options
