@@ -96,6 +96,11 @@ bool Unpredict(const Object& parms, std::vector<uint8_t>* data);
 // be present and only whitespace may follow it, so every reader sees the same bytes. False for other filters.
 bool DecodeAscii(const std::string& filter, const uint8_t* data, size_t size, std::vector<uint8_t>* out);
 
+// Decodes /LZWDecode data (ISO 32000-1 section 7.4.4; |early_change| is the /EarlyChange parameter). Strict: the
+// data must end with the end-of-data code (what follows it, readers ignore); a code outside the table, or more than
+// |max_out| bytes of output, fails.
+bool DecodeLzw(const uint8_t* data, size_t size, bool early_change, size_t max_out, std::vector<uint8_t>* out);
+
 // The filter list of a stream dictionary (/Filter as a name or an array of names) and the matching /DecodeParms
 // list, padded with nulls. False if they aren't direct names / dicts / nulls.
 bool GetFilters(const Object& dict, std::vector<std::string>* filters, std::vector<Object>* parms);

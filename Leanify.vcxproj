@@ -401,6 +401,7 @@
     <ClCompile Include="formats\jpeg.cpp" />
     <ClCompile Include="formats\json.cpp" />
     <ClCompile Include="formats\lua.cpp" />
+    <ClCompile Include="formats\md5.cpp" />
     <ClCompile Include="formats\mime.cpp" />
     <ClCompile Include="formats\pdf.cpp" />
     <ClCompile Include="formats\pdf_linearize.cpp" />
@@ -488,6 +489,7 @@
     <ClInclude Include="formats\jpeg.h" />
     <ClInclude Include="formats\json.h" />
     <ClInclude Include="formats\lua.h" />
+    <ClInclude Include="formats\md5.h" />
     <ClInclude Include="formats\mime.h" />
     <ClInclude Include="formats\pdf.h" />
     <ClInclude Include="formats\pdf_linearize.h" />

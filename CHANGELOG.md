@@ -1,11 +1,12 @@
 # Unreleased
 
 + New format: PDF ([#18](https://github.com/JayXon/Leanify/issues/18)). Files are rewritten as one revision: Flate
-  streams recompressed by Zopfli, embedded JPEGs optimized losslessly, image predictors tuned, ASCII filters removed,
-  duplicate images merged and, for PDF 1.5+, small objects packed into object streams. The result is re-read and
-  compared with the original before it is written. Linearized (fast web view) files are linearized again, or
-  written without linearization with the new option `--pdf-linearize never`. Encrypted, signed and damaged files are
-  left untouched.
+  streams recompressed by Zopfli, LZW streams converted to Flate, embedded JPEGs optimized losslessly, image
+  predictors tuned, ASCII filters removed, duplicate images merged and, for PDF 1.5+, small objects packed into object
+  streams. Attachments are optimized too, with their size and MD5 checksum updated (new option
+  `--pdf-keep-embedded-files` turns this off). The result is re-read and compared with the original before it is
+  written. Linearized (fast web view) files are linearized again; new option `--pdf-linearize never|always` writes
+  every file without or with linearization. Encrypted, signed and damaged files are left untouched.
 
 # 0.5.0 (2026-12-15)
 

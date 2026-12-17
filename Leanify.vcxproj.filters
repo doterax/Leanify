@@ -51,6 +51,9 @@
     <ClCompile Include="formats\lua.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="formats\md5.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
     <ClCompile Include="formats\png.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
@@ -327,6 +330,9 @@
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\lua.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\md5.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\gz.h">

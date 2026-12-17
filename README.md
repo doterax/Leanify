@@ -231,8 +231,12 @@ cross-reference table.
 Streams: `FlateDecode` data is recompressed with Zopfli, and streams without a filter are compressed when that is
 smaller (except XMP metadata, which stays readable). Images compressed with `FlateDecode` get the PNG predictor that
 compresses best. Embedded JPEG images (`DCTDecode`) are optimized losslessly like [JPEG] files, but every marker
-segment (metadata, ICC profile, the Adobe color transform) is kept. `ASCIIHexDecode` and `ASCII85Decode` layers are
-removed. Identical images are stored once.
+segment (metadata, ICC profile, the Adobe color transform) is kept. `LZWDecode` streams become `FlateDecode`, and
+`ASCIIHexDecode` and `ASCII85Decode` layers are removed. Identical images are stored once.
+
+Embedded files (attachments) are optimized like files of their own format (an attached PNG, ZIP, JSON, ...), and
+their `/Params /Size` and MD5 `/CheckSum` are updated to match; `--pdf-keep-embedded-files` leaves their content as it
+is (it is still recompressed).
 
 Numbers, strings, metadata (`/Info`, XMP), fonts and image pixels are kept exactly as they were, and so are object
 numbers except in linearized files. The result is read back and compared with the original before it is written:
@@ -240,8 +244,9 @@ every object by value, every stream by its decoded data, JPEG images by their DC
 
 Linearized ("fast web view") files stay linearized: they are written again in page order with a new hint stream
 (ISO 32000-1 Annex F, checked against the file before it is written), renumbering the objects as linearization
-requires. `--pdf-linearize never` writes them without linearization, which is smaller. A linearized file whose pages
-inherit attributes from the page tree is left untouched, unless `--pdf-linearize never` is given.
+requires. `--pdf-linearize never` writes them without linearization, which is smaller; `--pdf-linearize always`
+linearizes every file. A linearized file whose pages inherit attributes from the page tree is left untouched, unless
+`--pdf-linearize never` is given (with `always`, such a file that wasn't linearized is written without it).
 
 Encrypted and digitally signed files, files with data after the final `%%EOF` and files whose structure is damaged
 (cross-reference offsets that don't match, wrong stream lengths) are left untouched.
@@ -374,9 +379,13 @@ Usage: leanify [options] paths
   --png-keep <list>             Do not remove these PNG chunks
                                   (comma-separated, e.g. pHYs,tEXt).
   --zip-deflate                 Try deflate even if not compressed originally.
-  --pdf-linearize <keep|never>  Linearized (fast web view) PDFs: keep (default)
-                                  writes them linearized again, never writes
-                                  them without linearization (smaller).
+  --pdf-linearize <keep|never|always>
+                                PDF linearization (fast web view): keep (default)
+                                  keeps linearized files linearized, never writes
+                                  every file without it (smaller), always
+                                  linearizes every file.
+  --pdf-keep-embedded-files     Do not optimize files embedded in PDFs
+                                  (attachments).
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
                                   the relative error is within the tolerance.

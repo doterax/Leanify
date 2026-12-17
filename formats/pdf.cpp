@@ -14,8 +14,9 @@
 #include "../leanify.h"
 #include "../log.h"
 #include "jpeg.h"
-#include "pdf_object.h"
+#include "md5.h"
 #include "pdf_linearize.h"
+#include "pdf_object.h"
 #include "pdf_reader.h"
 #include "pdf_writer.h"
 
@@ -180,13 +181,39 @@ bool IsAsciiFilter(const std::string& f) {
 }
 
 // A stream with its leading ASCII and Flate layers (if any) removed: what that layer decodes to, and what remains.
+// /DecodeParms of an LZW layer as they apply to the same data under Flate: without /EarlyChange (null if nothing
+// else is left).
+Object FlateParmsFromLzw(const Object& parms) {
+  Object p = parms;
+  if (p.type == Type::kDict) {
+    p.Erase("EarlyChange");
+    if (p.dict.empty())
+      p = Object();
+  }
+  return p;
+}
+
+// Decodes an /LZWDecode layer with its /DecodeParms (only /EarlyChange matters here; a predictor stays), charging the
+// decompression budget.
+bool DecodeLzwLayer(const Object& parms, const uint8_t* data, size_t size, std::vector<uint8_t>* out) {
+  uint64_t early = 1;
+  if (parms.type == Type::kDict) {
+    if (const Object* e = parms.Find("EarlyChange"); e && (!e->GetUInt(&early) || early > 1))
+      return false;
+  } else if (parms.type != Type::kNull) {
+    return false;
+  }
+  return pdf::DecodeLzw(data, size, early == 1, size_t{ 1 } << 28, out) && ReserveDecompressBudget(out->size());
+}
+
 struct StreamLayers {
-  bool flate = false;
-  Object flate_parms;  // null if no Flate layer, or one without /DecodeParms
+  bool flate = false;  // the first layer after the ASCII ones was decompressed (Flate, or LZW read as Flate)
+  Object flate_parms;  // its /DecodeParms: null if none, or once its predictor was undone
   std::vector<std::string> filters;
   std::vector<Object> parms;
   MallocBuffer inflated;
   std::vector<uint8_t> ascii;
+  std::vector<uint8_t> lzw;
   std::vector<uint8_t> unpredicted;
   const uint8_t* data = nullptr;
   size_t size = 0;
@@ -208,17 +235,27 @@ bool Peel(const LoadedObject& o, StreamLayers* s) {
     s->filters.erase(s->filters.begin());
     s->parms.erase(s->parms.begin());
   }
-  if (s->filters.empty() || s->filters[0] != "FlateDecode")
+  if (s->filters.empty())
     return true;
-  // Flate data that doesn't decode stays a layer of its own: then the bytes in front of it must be identical.
-  if (!Inflate(s->data, s->size, /*zlib=*/true, &s->inflated))
+  // Compressed data that doesn't decode stays a layer of its own: then the bytes in front of it must be identical.
+  if (s->filters[0] == "FlateDecode") {
+    if (!Inflate(s->data, s->size, /*zlib=*/true, &s->inflated))
+      return true;
+    s->flate_parms = s->parms[0];
+    s->data = s->inflated.get();
+    s->size = s->inflated.size;
+  } else if (s->filters[0] == "LZWDecode") {
+    if (!DecodeLzwLayer(s->parms[0], s->data, s->size, &s->lzw))
+      return true;
+    s->flate_parms = FlateParmsFromLzw(s->parms[0]);
+    s->data = s->lzw.data();
+    s->size = s->lzw.size();
+  } else {
     return true;
+  }
   s->flate = true;
-  s->flate_parms = s->parms[0];
   s->filters.erase(s->filters.begin());
   s->parms.erase(s->parms.begin());
-  s->data = s->inflated.get();
-  s->size = s->inflated.size;
   // Undo the predictor too, so that images whose predictor was changed compare by their pixel bytes. If it can't be
   // undone, the predicted bytes and the parameters themselves must match.
   if (s->flate_parms.type != Type::kNull) {
@@ -233,9 +270,9 @@ bool Peel(const LoadedObject& o, StreamLayers* s) {
   return true;
 }
 
-// Whether two streams decode to the same data. Only the leading ASCII layers (removed) and the Flate layer after them
-// may differ (recompressed, or added to a stream that had no filter), and a JPEG may be re-encoded; everything else
-// must be identical. The data are compared after inflating with
+// Whether two streams decode to the same data. Only the leading ASCII layers (removed) and the compression layer after
+// them may differ (Flate recompressed, LZW turned into Flate, Flate added to a stream that had none, predictor
+// changed), and a JPEG may be re-encoded; everything else must be identical. The data are compared after inflating with
 // lodepng's decoder, independent of the zopfli code that produced them.
 bool SameStream(const LoadedObject& a, const LoadedObject& b) {
   Object da = a.value, db = b.value;
@@ -263,6 +300,71 @@ bool SameStream(const LoadedObject& a, const LoadedObject& b) {
   return x.filters.size() == 1 && x.filters[0] == "DCTDecode" && SameJpegContent(x.data, x.size, y.data, y.size);
 }
 
+// An embedded file whose content was optimized: what the output must hold for it (dictionary with the new
+// /Params /Size and /CheckSum and without /Filter /DecodeParms, and the decoded content), for Verify.
+using Replaced = std::map<ObjectKey, LoadedObject>;
+
+// The PDF string of an MD5 digest.
+Object Md5String(const uint8_t* data, size_t size) {
+  const auto digest = Md5(data, size);
+  Object s;
+  s.type = Type::kString;
+  s.text.assign(digest.begin(), digest.end());
+  return s;
+}
+
+// Finds file specifications in |o| (/EF dictionaries) and records the embedded file streams they point to, named
+// after /UF (unless it is UTF-16) or /F.
+void CollectEmbeddedFiles(const Object& o, const std::map<ObjectKey, LoadedObject>& objects,
+                          std::map<ObjectKey, std::string>* out) {
+  if (o.type == Type::kArray) {
+    for (const auto& item : o.array)
+      CollectEmbeddedFiles(item, objects, out);
+    return;
+  }
+  if (o.type != Type::kDict)
+    return;
+  for (const auto& entry : o.dict)
+    CollectEmbeddedFiles(entry.value, objects, out);
+  const Object* ef = o.Find("EF");
+  if (!ef || ef->type != Type::kDict)
+    return;
+  std::string name;
+  const Object* uf = o.Find("UF");
+  const Object* f = o.Find("F");
+  if (uf && uf->type == Type::kString && !(uf->text.size() >= 2 && static_cast<uint8_t>(uf->text[0]) == 0xFE &&
+                                           static_cast<uint8_t>(uf->text[1]) == 0xFF))
+    name = uf->text;
+  else if (f && f->type == Type::kString)
+    name = f->text;
+  for (const auto& entry : ef->dict) {
+    if (entry.value.type != Type::kRef)
+      continue;
+    const ObjectKey key{ entry.value.num, entry.value.gen };
+    if (auto it = objects.find(key); it != objects.end() && it->second.is_stream)
+      out->emplace(key, name);
+  }
+}
+
+// Whether |replaced| (see OptimizeEmbeddedFile) differs from the original dictionary only in /Params /Size and
+// /CheckSum, present where they were, and correct for its content.
+bool SameEmbeddedFileDict(const Object& original, const LoadedObject& replaced) {
+  Object a = original, b = replaced.value;
+  for (const char* key : { "Length", "Filter", "DecodeParms" }) {
+    a.Erase(key);
+    b.Erase(key);
+  }
+  if (Object* params = a.Find("Params")) {
+    if (params->type != Type::kDict)
+      return false;
+    if (params->Find("Size"))
+      params->Set("Size", Object::Number(replaced.size));
+    if (params->Find("CheckSum"))
+      params->Set("CheckSum", Md5String(replaced.data, replaced.size));
+  }
+  return pdf::Equal(a, b);
+}
+
 // Re-reads |out| and checks that it holds exactly |objects| (by value, streams by decoded data), |trailer| and
 // |version|, and |in_use| objects in all (the writer's own object streams, xref streams, hint stream included).
 //
@@ -270,9 +372,12 @@ bool SameStream(const LoadedObject& a, const LoadedObject& b) {
 // where the output has it: the object it was merged into, its new number in a linearized file, or both; objects it
 // doesn't list keep their number. Every original object must be found there, with the same value once references
 // are mapped the same way. This checks the merges and the renumbering themselves, not only the writer.
+//
+// |replaced| holds the embedded files whose content was optimized: for those the output must hold that content, and
+// the dictionary may differ from the original only in /Params /Size and /CheckSum, which must describe it.
 bool Verify(const std::string& out, const std::string& version, const Object& trailer,
-            const std::map<ObjectKey, LoadedObject>& objects, const RefMap& moved, size_t in_use,
-            std::string* reason) {
+            const std::map<ObjectKey, LoadedObject>& objects, const RefMap& moved, const Replaced& replaced,
+            size_t in_use, std::string* reason) {
   pdf::Reader r(reinterpret_cast<const uint8_t*>(out.data()), out.size());
   if (!r.Open()) {
     *reason = "output does not parse: " + r.error();
@@ -291,6 +396,13 @@ bool Verify(const std::string& out, const std::string& version, const Object& tr
   for (const auto& [key, input] : objects) {
     const auto target = moved.count(key) ? moved.at(key) : key;
     LoadedObject original = input;
+    if (auto it = replaced.find(key); it != replaced.end()) {
+      if (!SameEmbeddedFileDict(input.value, it->second)) {
+        *reason = "object " + std::to_string(key.first) + " differs";
+        return false;
+      }
+      original = it->second;
+    }
     MapRefs(&original.value, moved);
     LoadedObject got;
     bool found = false;
@@ -468,11 +580,93 @@ struct StreamStore {
   std::vector<std::vector<uint8_t>> owned;
 };
 
+MallocBuffer ToMalloc(const uint8_t* data, size_t size) {
+  MallocBuffer b{ std::unique_ptr<uint8_t[], FreeDeleter>(static_cast<uint8_t*>(malloc(size ? size : 1))), size };
+  if (b.get() && size)
+    memcpy(b.get(), data, size);
+  return b;
+}
+
+
+// Runs an embedded file's content (no filter, or one Flate/LZW layer without a predictor; |data| is past any ASCII
+// layers) through LeanifyFile and stores it Flate-compressed (when that's smaller), with /Params /Size and /CheckSum
+// updated if they were present. False, leaving |o| alone, when it doesn't apply or saves nothing.
+bool OptimizeEmbeddedFile(const LoadedObject& obj, const std::vector<std::string>& filters,
+                          const std::vector<Object>& parms, const uint8_t* data, size_t size, const std::string& name,
+                          int depth, pdf::OutObject* o, StreamStore* store, Replaced* replaced) {
+  const Object* params = obj.value.Find("Params");
+  if (params && params->type != Type::kDict)
+    return false;
+  const Object* checksum = params ? params->Find("CheckSum") : nullptr;
+  const Object* size_entry = params ? params->Find("Size") : nullptr;
+  if ((checksum && (checksum->type != Type::kString || checksum->text.size() != 16)) ||
+      (size_entry && !size_entry->IsInteger()))
+    return false;
+
+  MallocBuffer content;
+  if (filters.empty()) {
+    content = ToMalloc(data, size);
+  } else if (filters.size() == 1 && filters[0] == "FlateDecode" && parms[0].type == Type::kNull) {
+    if (!Inflate(data, size, /*zlib=*/true, &content))
+      return false;
+  } else if (filters.size() == 1 && filters[0] == "LZWDecode" && FlateParmsFromLzw(parms[0]).type == Type::kNull) {
+    std::vector<uint8_t> decoded;
+    if (!DecodeLzwLayer(parms[0], data, size, &decoded))
+      return false;
+    content = ToMalloc(decoded.data(), decoded.size());
+  } else {
+    return false;
+  }
+  if (!content.get() || content.size == 0)
+    return false;
+  const size_t new_size = LeanifyFile(content.get(), content.size, 0, name, depth + 1);
+  if (new_size == 0 || new_size >= content.size)
+    return false;
+  content.size = new_size;
+
+  MallocBuffer z = ZopfliZlib(content.get(), content.size);
+  const bool flate = z.size + kFilterEntryCost < content.size;
+  const size_t stored = flate ? z.size : content.size;
+  if (stored >= obj.size)
+    return false;
+
+  o->value = obj.value;
+  if (params) {
+    Object p = *params;
+    if (size_entry)
+      p.Set("Size", Object::Number(content.size));
+    if (checksum)
+      p.Set("CheckSum", Md5String(content.get(), content.size));
+    o->value.Set("Params", p);
+  }
+  o->value.Erase("DecodeParms");
+  LoadedObject expected;
+  expected.value = o->value;
+  expected.value.Erase("Filter");
+  expected.is_stream = true;
+  expected.data = content.get();
+  expected.size = content.size;
+  if (flate) {
+    o->value.Set("Filter", Object::Name("FlateDecode"));
+    store->malloced.push_back(std::move(z));
+  } else {
+    o->value.Erase("Filter");
+  }
+  store->malloced.push_back(std::move(content));
+  o->data = flate ? store->malloced[store->malloced.size() - 2].get() : store->malloced.back().get();
+  o->size = stored;
+  o->value.Set("Length", Object::Number(stored));
+  (*replaced)[{ o->num, o->gen }] = std::move(expected);
+  return true;
+}
+
 // Re-encodes a stream's data where that is lossless and smaller, updating /Filter, /DecodeParms and /Length:
 // ASCIIHex / ASCII85 layers in front are removed (binary data is fine in PDF), then a JPEG (/DCTDecode alone) is
 // re-encoded keeping every marker, a leading Flate layer is recompressed with zopfli, or a stream without filters is
 // compressed. Streams whose data is in another file (/F) and XMP metadata (kept readable) are not compressed.
-void OptimizeStream(const LoadedObject& obj, int version, bool can_recurse, pdf::OutObject* o, StreamStore* store) {
+// |embedded_name|: for an embedded file to optimize, its name (may be empty); null otherwise.
+void OptimizeStream(const LoadedObject& obj, int version, bool can_recurse, int depth,
+                    const std::string* embedded_name, pdf::OutObject* o, StreamStore* store, Replaced* replaced) {
   std::vector<std::string> filters;
   std::vector<Object> parms;
   if (obj.size == 0 || obj.value.Find("F") || !pdf::GetFilters(obj.value, &filters, &parms))
@@ -492,6 +686,10 @@ void OptimizeStream(const LoadedObject& obj, int version, bool can_recurse, pdf:
     changed = true;
   }
 
+  if (embedded_name && can_recurse &&
+      OptimizeEmbeddedFile(obj, filters, parms, data, size, *embedded_name, depth, o, store, replaced))
+    return;
+
   size_t overhead = 0;  // dictionary bytes a change adds
   if (filters.size() == 1 && filters[0] == "DCTDecode" && can_recurse) {
     // Embedded JPEG: lossless re-encode, every marker kept (Adobe APP14 decides the color transform). Progressive
@@ -503,12 +701,26 @@ void OptimizeStream(const LoadedObject& obj, int version, bool can_recurse, pdf:
       size = store->owned.back().size();
       changed = true;
     }
-  } else if (!filters.empty() && filters[0] == "FlateDecode") {
+  } else if (!filters.empty() && (filters[0] == "FlateDecode" || filters[0] == "LZWDecode")) {
+    // LZW becomes Flate: same predictors, smaller and decoded everywhere.
+    const bool lzw = filters[0] == "LZWDecode";
     MallocBuffer raw;
-    if (Inflate(data, size, /*zlib=*/true, &raw)) {
+    bool decoded = false;
+    Object layer_parms = parms[0];
+    if (lzw) {
+      std::vector<uint8_t> d;
+      if (DecodeLzwLayer(parms[0], data, size, &d)) {
+        raw = ToMalloc(d.data(), d.size());
+        decoded = raw.get() != nullptr;
+        layer_parms = FlateParmsFromLzw(parms[0]);
+      }
+    } else {
+      decoded = Inflate(data, size, /*zlib=*/true, &raw);
+    }
+    if (decoded) {
       std::optional<Object> new_parms;
       if (filters.size() == 1)
-        new_parms = ChooseImagePredictor(obj.value, parms[0], &raw);
+        new_parms = ChooseImagePredictor(obj.value, layer_parms, &raw);
       MallocBuffer z = ZopfliZlib(raw.get(), raw.size);
       // New predictor parameters only come with the data predicted for them.
       size_t parms_cost = 0;
@@ -518,6 +730,10 @@ void OptimizeStream(const LoadedObject& obj, int version, bool can_recurse, pdf:
         parms_cost = serialized.size() + 12;  // "/DecodeParms"
       }
       if (z.size + parms_cost < size) {
+        if (lzw) {
+          filters[0] = "FlateDecode";
+          parms[0] = layer_parms;
+        }
         if (new_parms)
           parms[0] = *new_parms;
         overhead = parms_cost;
@@ -527,7 +743,7 @@ void OptimizeStream(const LoadedObject& obj, int version, bool can_recurse, pdf:
         changed = true;
       }
     } else {
-      VerbosePrint("PDF: object ", o->num, ": Flate data does not decode, kept as is.");
+      VerbosePrint("PDF: object ", o->num, ": ", filters[0], " data does not decode, kept as is.");
     }
   } else if (filters.empty() && !obj.value.Find("DecodeParms") && !IsMetadata(obj.value)) {
     MallocBuffer z = ZopfliZlib(data, size);
@@ -581,8 +797,11 @@ bool Pdf::Rewrite(std::string* out) const {
     VerbosePrint("PDF not rewritten (", reader.error(), ").");
     return false;
   }
-  // A linearized file stays linearized unless --pdf-linearize never.
-  const bool linearize = reader.linearized() && GetOptions().pdf.linearize == Options::Pdf::Linearize::kKeep;
+  // keep: a linearized file stays linearized. always: every file is linearized (one that can't be is still rewritten
+  // if it wasn't linearized to begin with).
+  const auto linearize_mode = GetOptions().pdf.linearize;
+  bool linearize = linearize_mode == Options::Pdf::Linearize::kAlways ||
+                   (linearize_mode == Options::Pdf::Linearize::kKeep && reader.linearized());
   // A signature anywhere, even in an old revision the rewrite would drop.
   if (std::string_view(reinterpret_cast<const char*>(fp_), size_).find("/ByteRange") != std::string_view::npos) {
     VerbosePrint("PDF is signed, not rewritten.");
@@ -647,6 +866,16 @@ bool Pdf::Rewrite(std::string* out) const {
     version = std::max(version, VersionNumber(v->text));
 
   std::vector<pdf::OutObject> out_objects;
+  // Embedded files (the streams file specifications point to with /EF), with the name to give LeanifyFile.
+  std::map<ObjectKey, std::string> embedded;
+  if (GetOptions().pdf.process_embedded_files && !GetOptions().fast) {
+    for (const auto& [key, obj] : objects)
+      CollectEmbeddedFiles(obj.value, objects, &embedded);
+    for (const auto& [key, obj] : objects)
+      if (obj.is_stream && IsName(obj.value.Find("Type"), "EmbeddedFile"))
+        embedded.emplace(key, "");
+  }
+  Replaced replaced;
   StreamStore store;
   for (const auto& [key, obj] : objects) {
     pdf::OutObject o;
@@ -657,7 +886,8 @@ bool Pdf::Rewrite(std::string* out) const {
     o.data = obj.data;
     o.size = obj.size;
     if (obj.is_stream && !GetOptions().fast)
-      OptimizeStream(obj, version, CanRecurse(), &o, &store);
+      OptimizeStream(obj, version, CanRecurse(), depth_, embedded.count(key) ? &embedded.at(key) : nullptr, &o,
+                     &store, &replaced);
     out_objects.push_back(std::move(o));
   }
 
@@ -671,25 +901,29 @@ bool Pdf::Rewrite(std::string* out) const {
       compact = false;
   RefMap moved = merged;
   size_t added = 0;
+  pdf::LinearizeOptions lin_options;
+  lin_options.compress = GetOptions().fast ? nullptr : ZopfliZlibVector;
+  std::map<ObjectKey, ObjectKey> renumber;
   if (linearize) {
     // Linearizing renumbers every object; a reference to a missing object could then hit an existing one.
-    if (!missing.empty()) {
-      VerbosePrint("PDF is linearized, not rewritten (references to missing objects).");
-      return false;
+    std::string why = "references to missing objects";
+    if (!missing.empty() ||
+        !pdf::WriteLinearized(reader.version(), out_objects, trailer, lin_options, out, &renumber, &added, &why)) {
+      if (reader.linearized()) {
+        VerbosePrint("PDF is linearized, not rewritten (", why, ").");
+        return false;
+      }
+      VerbosePrint("PDF: not linearized (", why, ").");
+      linearize = false;
     }
-    pdf::LinearizeOptions lin_options;
-    lin_options.compress = GetOptions().fast ? nullptr : ZopfliZlibVector;
-    std::map<ObjectKey, ObjectKey> renumber;
-    std::string why;
-    if (!pdf::WriteLinearized(reader.version(), out_objects, trailer, lin_options, out, &renumber, &added, &why)) {
-      VerbosePrint("PDF is linearized, not rewritten (", why, ").");
-      return false;
-    }
+  }
+  if (linearize) {
     if (compact) {
       lin_options.object_streams = true;
       std::string packed;
       std::map<ObjectKey, ObjectKey> packed_renumber;
       size_t packed_added = 0;
+      std::string why;
       if (pdf::WriteLinearized(reader.version(), out_objects, trailer, lin_options, &packed, &packed_renumber,
                                &packed_added, &why) &&
           packed.size() < out->size()) {
@@ -707,6 +941,7 @@ bool Pdf::Rewrite(std::string* out) const {
   } else {
     const std::vector<size_t> layout = pdf::LayoutByNumber(out_objects);
     *out = pdf::Write(reader.version(), out_objects, layout, trailer);
+    added = 0;
   }
   if (compact && !linearize) {
     const std::vector<size_t> layout = pdf::LayoutByNumber(out_objects);
@@ -732,8 +967,8 @@ bool Pdf::Rewrite(std::string* out) const {
     return false;
 
   std::string reason;
-  if (!Verify(*out, reader.version(), reader.trailer(), originals, moved, originals.size() - merged.size() + added,
-              &reason) ||
+  if (!Verify(*out, reader.version(), reader.trailer(), originals, moved, replaced,
+              originals.size() - merged.size() + added, &reason) ||
       (linearize && !pdf::CheckLinearization(*out, &reason))) {
     LogError("PDF rewrite failed verification (", reason, "), file left unchanged.");
     return false;

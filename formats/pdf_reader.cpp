@@ -240,6 +240,72 @@ size_t Reader::InUseCount() const {
   return n;
 }
 
+bool DecodeLzw(const uint8_t* data, size_t size, bool early_change, size_t max_out, std::vector<uint8_t>* out) {
+  // Table entries 258..4095 as (prefix code, last byte, length); 0..255 are single bytes, 256 clear, 257 end of data.
+  struct Entry {
+    uint16_t prefix;
+    uint8_t last;
+    uint32_t length;
+  };
+  std::vector<Entry> table(4096);
+  for (int i = 0; i < 256; i++)
+    table[i] = { 0, static_cast<uint8_t>(i), 1 };
+  out->clear();
+  uint32_t next = 258, width = 9;
+  int prev = -1;
+  size_t bit = 0;
+  auto emit = [&](uint32_t code) {
+    // Writes the string of |code| and returns its first byte.
+    const size_t start = out->size();
+    out->resize(start + table[code].length);
+    for (size_t pos = out->size(); pos-- > start;) {
+      (*out)[pos] = table[code].last;
+      code = table[code].prefix;
+    }
+    return (*out)[start];
+  };
+  while (true) {
+    if (bit > size * 8 || size * 8 - bit < width)
+      return false;  // no end-of-data code
+    uint32_t code = 0;
+    for (uint32_t i = 0; i < width; i++, bit++)
+      code = (code << 1) | ((data[bit / 8] >> (7 - bit % 8)) & 1);
+    if (code == 256) {
+      next = 258;
+      width = 9;
+      prev = -1;
+      continue;
+    }
+    if (code == 257)
+      return true;
+    if (prev < 0) {
+      if (code > 255)
+        return false;
+      emit(code);
+    } else if (code < next) {
+      if (table[code].length > max_out - std::min(max_out, out->size()))
+        return false;
+      const uint8_t first = emit(code);
+      if (next < 4096)
+        table[next++] = { static_cast<uint16_t>(prev), first, table[prev].length + 1 };
+    } else if (code == next && next < 4096) {
+      if (table[prev].length + 1 > max_out - std::min(max_out, out->size()))
+        return false;
+      // The new entry is prev's string plus prev's first byte.
+      const uint8_t first = emit(static_cast<uint32_t>(prev));
+      out->push_back(first);
+      table[next++] = { static_cast<uint16_t>(prev), first, table[prev].length + 1 };
+    } else {
+      return false;
+    }
+    if (out->size() > max_out)
+      return false;
+    prev = static_cast<int>(code);
+    if (width < 12 && next + (early_change ? 1 : 0) >= (1u << width))
+      width++;
+  }
+}
+
 bool Reader::Location(uint32_t num, uint64_t* offset, uint32_t* stream) const {
   auto it = xref_.find(num);
   if (it == xref_.end() || it->second.kind == XrefEntry::kFree)

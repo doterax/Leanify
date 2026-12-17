@@ -46,9 +46,11 @@ struct Options {
   } zip;
 
   struct Pdf {
-    // Linearized ("fast web view") input. kKeep: pass it through unchanged (re-linearizing is not implemented yet).
-    // kNever: rewrite it without linearization.
-    enum class Linearize { kKeep, kNever } linearize = Linearize::kKeep;
+    // Linearized ("fast web view") output. kKeep: linearized input stays linearized. kNever: never linearized.
+    // kAlways: every rewritten file is linearized (one that can't be is rewritten without, unless it was linearized).
+    enum class Linearize { kKeep, kNever, kAlways } linearize = Linearize::kKeep;
+    // Run embedded files (attachments) through Leanify, updating their /Params /Size and /CheckSum.
+    bool process_embedded_files = true;
   } pdf;
 
   // JSON lossy optimisation tolerance (relative). 0 = lossless: comments and whitespace only. > 0 = numbers are also

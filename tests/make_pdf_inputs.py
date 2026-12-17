@@ -90,6 +90,58 @@ def xref_stream_bytes(entries, size, extra=b"", index=None):
                   b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 5 >> " + extra)
 
 
+def lzw_encode(data, early=1):
+    """PDF /LZWDecode encoder: starts with a clear code, clears when the table is full, ends with end-of-data."""
+    out, acc, nacc = bytearray(), 0, 0
+
+    def put(code, width):
+        nonlocal acc, nacc
+        acc = (acc << width) | code
+        nacc += width
+        while nacc >= 8:
+            nacc -= 8
+            out.append((acc >> nacc) & 0xFF)
+
+    def width_for(n):  # n: entries the decoder will have when it reads the code
+        n += early
+        return 9 if n < 512 else 10 if n < 1024 else 11 if n < 2048 else 12
+
+    table, nxt = {bytes([i]): i for i in range(256)}, 258
+    put(256, 9)
+    w = b""
+    for c in data:
+        wc = w + bytes([c])
+        if wc in table:
+            w = wc
+            continue
+        put(table[w], width_for(nxt - 1 if nxt > 258 else 258))
+        table[wc] = nxt
+        nxt += 1
+        w = bytes([c])
+        if nxt >= 4094:
+            put(table[w], width_for(nxt - 1))
+            put(256, width_for(nxt))
+            table, nxt, w = {bytes([i]): i for i in range(256)}, 258, b""
+    if w:
+        put(table[w], width_for(nxt - 1 if nxt > 258 else 258))
+        nxt += 1
+    put(257, width_for(nxt - 1))
+    if nacc:
+        out.append((acc << (8 - nacc)) & 0xFF)
+    return bytes(out)
+
+
+def png_bytes(width, height, rgb, text=b""):
+    """An RGB PNG stored with zlib level 0 and an optional tEXt chunk: plenty for Leanify to remove."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\0" + rgb[y * width * 3:(y + 1) * width * 3] for y in range(height))
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    if text:
+        out += chunk(b"tEXt", text)
+    return out + chunk(b"IDAT", zlib.compress(raw, 0)) + chunk(b"IEND", b"")
+
+
 def jpeg_info(data):
     """(width, height, components) from the SOF segment."""
     i = 2
@@ -290,6 +342,45 @@ def main():
     objs.append((7, stream(zlib.compress(bytes(tiff), 9), img + b"/Filter /FlateDecode "
                            b"/DecodeParms << /Predictor 2 /Colors 3 /Columns 64 >> ")))
     write("pdf_image_predictor.pdf", simple(objs))
+
+    # LZW streams become Flate: a content stream (EarlyChange 1, the default), an image with the TIFF predictor and
+    # EarlyChange 0 (the predictor stays), one under ASCII85. An LZW stream without its end-of-data code is kept.
+    w, h = 16, 12
+    pixels = bytes((x * 16 + y * 3 + c * 40) & 0xFF for y in range(h) for x in range(w) for c in range(3))
+    tiff = bytearray(pixels)
+    for y in range(h):
+        for i in range(w * 3 - 1, 2, -1):
+            tiff[y * w * 3 + i] = (tiff[y * w * 3 + i] - tiff[y * w * 3 + i - 3]) & 0xFF
+    img = b"/Type /XObject /Subtype /Image /Width 16 /Height 12 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+    broken = lzw_encode(PAGE_TEXT)[:-3]
+    objs = page_objects(lzw_encode(PAGE_TEXT), b"/Filter /LZWDecode ")
+    objs[2] = (3, b"<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 612 792 ] /Resources << /Font << /F1 4 0 R >> "
+                  b"/XObject << /Im 6 0 R /Unused 8 0 R >> >> /Contents [ 5 0 R 7 0 R ] >>")
+    objs.append((6, stream(lzw_encode(bytes(tiff), early=0), img + b"/Filter /LZWDecode "
+                           b"/DecodeParms << /Predictor 2 /Colors 3 /Columns 16 /EarlyChange 0 >> ")))
+    objs.append((7, stream(a85(lzw_encode(b"q 160 0 0 120 300 300 cm /Im Do Q\n" * 4)),
+                           b"/Filter [ /ASCII85Decode /LZWDecode ] ")))
+    objs.append((8, stream(broken, b"/Type /XObject /Subtype /Form /BBox [ 0 0 10 10 ] /Filter /LZWDecode ")))
+    write("pdf_lzw.pdf", simple(objs))
+
+    # Embedded files: a PNG (Flate, /Params with /Size and /CheckSum) and a JSON file (no filter, /Size only) in the
+    # EmbeddedFiles name tree, and a text file in a file attachment annotation, which Leanify can't shrink.
+    png = png_bytes(w, h, pixels, b"Comment\0made by make_pdf_inputs.py")
+    js = b'{ "a" : 1 ,  "b" : [ 1 , 2 ] }'
+    import hashlib
+    objs = page_objects(PAGE_TEXT, extra_root=b"/Names << /EmbeddedFiles << /Names [ (data.json) 8 0 R "
+                                                b"(image.png) 6 0 R ] >> >> ")
+    objs[2] = (3, objs[2][1].replace(b"/Contents 5 0 R", b"/Contents 5 0 R /Annots [ 10 0 R ]"))
+    objs.append((6, b"<< /Type /Filespec /F (image.png) /UF (image.png) /EF << /F 7 0 R >> >>"))
+    objs.append((7, stream(zlib.compress(png, 6), b"/Type /EmbeddedFile /Subtype /image#2Fpng /Filter /FlateDecode "
+                           b"/Params << /Size " + str(len(png)).encode() + b" /CheckSum <" +
+                           hashlib.md5(png).hexdigest().encode() + b"> /ModDate (D:20260101000000Z) >> ")))
+    objs.append((8, b"<< /Type /Filespec /F (data.json) /EF << /F 9 0 R >> >>"))
+    objs.append((9, stream(js, b"/Type /EmbeddedFile /Params << /Size " + str(len(js)).encode() + b" >> ")))
+    objs.append((10, b"<< /Type /Annot /Subtype /FileAttachment /Rect [ 10 10 30 30 ] /FS << /Type /Filespec "
+                     b"/F (notes.txt) /EF << /F 11 0 R >> >> >>"))
+    objs.append((11, stream(b"Plain notes, nothing to remove.\n", b"/Type /EmbeddedFile ")))
+    write("pdf_embedded.pdf", simple(objs))
 
     # Linearized inputs are linearized again (unless --pdf-linearize never). The input's linearization data needn't
     # be right: it is dropped and rebuilt.
