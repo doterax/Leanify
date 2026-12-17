@@ -3,13 +3,14 @@
 
 #include "format.h"
 
-// WebP image (RIFF container), lossless optimization: decoded pixels never change.
+// WebP image (RIFF container), lossless optimization: decoded pixels never change (with --lossy-transparent, only the
+// hidden colors of fully transparent pixels in lossless images may).
 //
 // - Metadata: EXIF, XMP and ICC profiles are dropped unless kept by --keep-exif, --keep-xmp and --keep-icc; unknown
 //   chunks are dropped. The VP8X flags follow; a still image left with nothing that needs the extended container is
 //   rewritten in the simple one.
 // - Lossless images (VP8L), also animation frames: re-encoded at maximum effort, keeping every pixel exactly, including
-//   the colors of fully transparent pixels.
+//   the colors of fully transparent pixels unless --lossy-transparent.
 // - Alpha planes of lossy images (ALPH): re-encoded losslessly trying each prediction filter; dropped when fully opaque
 //   in a still image. Lossy (VP8) image data is never re-encoded.
 // - Fast mode (-f): metadata and container only.

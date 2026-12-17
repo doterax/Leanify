@@ -275,7 +275,8 @@ Leanify all files inside.
 
 #### WebP image (.webp)
 
-Lossless: every pixel stays exactly the same, including the hidden colors of fully transparent pixels.
+Lossless: every pixel stays exactly the same, including the hidden colors of fully transparent pixels. With
+`--lossy-transparent`, those colors may change in lossless images (`VP8L`), which often saves a lot.
 
 Re-encode lossless images (`VP8L`), also the frames of animations, at maximum effort with
 [libwebp](https://chromium.googlesource.com/webm/libwebp).
@@ -357,9 +358,9 @@ Usage: leanify [options] paths
   --keep-xmp                    Do not remove XMP metadata (JPEG, PNG, WebP).
   --keep-iptc                   Do not remove IPTC metadata (JPEG APP13).
   --lossy-transparent           Allow changing the hidden colors of fully
-                                  transparent pixels (PNG). Invisible, but
-                                  it matters for textures that are filtered
-                                  or premultiplied.
+                                  transparent pixels (PNG, WebP lossless).
+                                  Invisible, but it matters for textures
+                                  that are filtered or premultiplied.
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
   --png-lossless-transparent    Keep the hidden colors of fully transparent

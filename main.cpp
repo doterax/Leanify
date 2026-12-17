@@ -189,8 +189,8 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
 
   app.add_flag("--lossy-transparent", options->lossy_transparent,
                "Allow changing the hidden colors of fully transparent\n"
-               "  pixels (PNG). Invisible, but it matters for textures\n"
-               "  that are filtered or premultiplied.");
+               "  pixels (PNG, WebP lossless). Invisible, but it matters\n"
+               "  for textures that are filtered or premultiplied.");
 
   // JPEG options
   app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,

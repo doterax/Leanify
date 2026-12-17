@@ -168,6 +168,23 @@ struct Rgba {
   bool operator==(const Rgba& o) const { return width == o.width && height == o.height && pixels == o.pixels; }
 };
 
+// Whether |result| shows the same image as |original|: every pixel equal, or with --lossy-transparent the same alpha
+// everywhere and the same RGB wherever alpha is not 0.
+bool SameImage(const Rgba& original, const Rgba& result) {
+  if (!GetOptions().lossy_transparent)
+    return original == result;
+  if (original.width != result.width || original.height != result.height ||
+      original.pixels.size() != result.pixels.size())
+    return false;
+  for (size_t i = 0; i < original.pixels.size(); i += 4) {
+    const uint8_t* a = &original.pixels[i];
+    const uint8_t* b = &result.pixels[i];
+    if (a[3] != b[3] || (a[3] != 0 && memcmp(a, b, 3) != 0))
+      return false;
+  }
+  return true;
+}
+
 // Decodes a whole still WebP file, charging the decoded size to the budget.
 bool Decode(const uint8_t* data, size_t size, Rgba* out) {
   int w, h;
@@ -187,9 +204,9 @@ bool ReserveEncodeBudget(int width, int height) {
   return ReserveDecompressBudget(static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4 * 8);
 }
 
-// The VP8L bitstream of |image| encoded losslessly at maximum effort, keeping every pixel including the colors of fully
-// transparent ones.
-bool EncodeVp8l(const Rgba& image, vector<uint8_t>* out) {
+// The VP8L bitstream of |image| encoded losslessly at maximum effort. |exact| keeps every pixel including the colors of
+// fully transparent ones; otherwise the encoder chooses those.
+bool EncodeVp8lWith(const Rgba& image, bool exact, vector<uint8_t>* out) {
   if (!ReserveEncodeBudget(image.width, image.height))
     return false;
   WebPConfig config;
@@ -199,7 +216,7 @@ bool EncodeVp8l(const Rgba& image, vector<uint8_t>* out) {
   config.lossless = 1;
   config.method = 6;
   config.quality = 100;
-  config.exact = 1;
+  config.exact = exact;
   config.thread_level = 0;
   picture.use_argb = 1;
   picture.width = image.width;
@@ -218,6 +235,25 @@ bool EncodeVp8l(const Rgba& image, vector<uint8_t>* out) {
     out->assign(chunks[0].data, chunks[0].data + chunks[0].size);
   WebPMemoryWriterClear(&writer);
   return ok;
+}
+
+// The smallest VP8L bitstream of |image| allowed by the options. With --lossy-transparent and fully transparent pixels,
+// both ways are tried: libwebp's choice of hidden colors is a heuristic that sometimes compresses worse than keeping
+// them.
+bool EncodeVp8l(const Rgba& image, vector<uint8_t>* out) {
+  bool transparent = false;
+  for (size_t i = 3; i < image.pixels.size() && !transparent; i += 4)
+    transparent = image.pixels[i] == 0;
+  if (!GetOptions().lossy_transparent || !transparent)
+    return EncodeVp8lWith(image, true, out);
+  vector<uint8_t> exact;
+  const bool have_exact = EncodeVp8lWith(image, true, &exact);
+  if (!EncodeVp8lWith(image, false, out) || (have_exact && exact.size() <= out->size())) {
+    if (!have_exact)
+      return false;
+    out->swap(exact);
+  }
+  return true;
 }
 
 // An ALPH payload for the |width| x |height| plane |alpha|: lossless with each prediction filter, and raw; the
@@ -326,7 +362,7 @@ vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool sti
     Rgba check;
     if (!EncodeVp8l(*decoded, &candidate.data) || candidate.data.size() >= image.bitstream->size)
       return original;
-    if (!DecodeImage(nullptr, candidate, width, height, &check) || !(check == *decoded)) {
+    if (!DecodeImage(nullptr, candidate, width, height, &check) || !SameImage(*decoded, check)) {
       LogError("WebP lossless re-encode failed verification, image kept unchanged.");
       return original;
     }
@@ -351,7 +387,7 @@ vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool sti
   }
   Rgba check;
   if (!DecodeImage(result.size() == 2 ? &result[0] : nullptr, result.back(), width, height, &check) ||
-      !(check == *decoded)) {
+      !SameImage(*decoded, check)) {
     LogError("WebP alpha re-encode failed verification, image kept unchanged.");
     return original;
   }
@@ -551,7 +587,7 @@ bool Rewrite(const uint8_t* data, size_t size, vector<uint8_t>* out) {
 
   if (!animated) {
     Rgba result;
-    if (!Decode(out->data(), out->size(), &result) || !(result == original)) {
+    if (!Decode(out->data(), out->size(), &result) || !SameImage(original, result)) {
       LogError("WebP rewrite failed verification, file kept unchanged.");
       return false;
     }

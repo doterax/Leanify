@@ -5,7 +5,8 @@
 + WebP images, lossless: lossless images and animation frames are re-encoded at maximum effort with libwebp 1.6.0,
   alpha planes of lossy images are re-encoded losslessly (and dropped when fully opaque), and EXIF, XMP, ICC profiles
   and unknown chunks are removed unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`. Every re-encoded
-  image is decoded and compared with the original before it is used. Lossy image data is never touched.
+  image is decoded and compared with the original before it is used. Lossy image data is never touched. With
+  `--lossy-transparent`, the hidden colors of fully transparent pixels in lossless images may change, as for PNG.
 
 ## Behaviour changes
 
