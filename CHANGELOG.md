@@ -7,6 +7,13 @@
   and unknown chunks are removed unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`. Every re-encoded
   image is decoded and compared with the original before it is used. Lossy image data is never touched.
 
+## Behaviour changes
+
++ PNG: the hidden colors of fully transparent pixels are now kept by default, so every format is lossless unless a
+  lossy option is given. The new `--lossy-transparent` allows changing them, as the default did before; PNGs with
+  transparent pixels may come out larger than with 0.5.0 unless it is given. `--png-lossless-transparent` is still
+  accepted and wins over `--lossy-transparent`.
+
 # 0.5.0 (2026-12-15)
 
 Leanify 0.5.0 is the first big release of the maintained fork. It fixes many crashes and silent data-loss bugs on

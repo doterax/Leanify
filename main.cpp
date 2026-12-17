@@ -133,6 +133,8 @@ struct Request {
 // Parses the command line into |options| and |request|. Returns an exit code when the program should stop (help,
 // version, invalid arguments).
 std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Request* request) {
+  // Accepted for old command lines: keeping the colors of transparent pixels is now the default. It overrides
+  // --lossy-transparent.
   bool png_lossless_transparent = false;
 
 #ifdef _WIN32
@@ -185,6 +187,11 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG, WebP).");
   app.add_flag("--keep-iptc", options->jpeg.keep_iptc, "Do not remove IPTC metadata (JPEG APP13).");
 
+  app.add_flag("--lossy-transparent", options->lossy_transparent,
+               "Allow changing the hidden colors of fully transparent\n"
+               "  pixels (PNG). Invisible, but it matters for textures\n"
+               "  that are filtered or premultiplied.");
+
   // JPEG options
   app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,
                "Do not remove any metadata or comments in JPEG.");
@@ -193,9 +200,8 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
 
   // PNG options
   app.add_flag("--png-lossless-transparent", png_lossless_transparent,
-               "Prohibit altering hidden colors of fully transparent pixels.\n"
-               "  By default their RGB values may change: invisible, but it\n"
-               "  matters for textures that are filtered or premultiplied.");
+               "Keep the hidden colors of fully transparent pixels.\n"
+               "  This is now the default; kept for old command lines.");
 
   app.add_option("--png-keep", options->png.keep_chunks,
                  "Do not remove these PNG chunks (comma-separated,\n"
@@ -243,7 +249,9 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   if (argc > 1)
     request->pause = false;
 
-  options->png.lossy_transparent = !png_lossless_transparent;
+  // The safe choice wins when both are given.
+  if (png_lossless_transparent)
+    options->lossy_transparent = false;
   // Sorted and unique, so that the cache tag does not depend on how the list was written.
   auto& chunks = options->png.keep_chunks;
   std::sort(chunks.begin(), chunks.end());

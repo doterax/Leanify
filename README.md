@@ -44,8 +44,8 @@ A file is only rewritten when the result is smaller. See [Usage](#usage) for eve
 
 ## Features
 
-* Lossless: images look exactly the same, documents and archives keep their content (lossy JSON numbers and
-  changing the hidden colour of fully transparent PNG pixels can be turned off or on, see [Usage](#usage)).
+* Lossless: images look exactly the same, documents and archives keep their content. Lossy modes are opt-in only
+  (lossy JSON numbers, changing the hidden colour of fully transparent pixels, see [Usage](#usage)).
 * Recursive: files inside containers are optimized too (e.g. a [PNG] inside an [APK] inside a [ZIP]).
 * A wide variety of [file formats](#file-formats), recognized by their content, not by their name.
 * One executable with no external dependencies, for Windows, macOS and Linux on x64 and ARM64.
@@ -236,8 +236,8 @@ Optimize with `ZopfliPNG`.
 In animated PNGs only the default image is recompressed, and its colour type, bit depth and palette are kept, because
 the other frames are stored in them.
 
-By default the RGB values of fully transparent pixels may be changed to compress better. This is invisible, but matters
-for textures that are filtered, mipmapped or premultiplied; use `--png-lossless-transparent` to keep them.
+The RGB values of fully transparent pixels are kept, because they matter for textures that are filtered, mipmapped or
+premultiplied. With `--lossy-transparent` they may be changed to compress better, which is invisible otherwise.
 
 
 #### RDB archive (.rdb)
@@ -356,13 +356,15 @@ Usage: leanify [options] paths
   --keep-icc                    Do not remove ICC profile.
   --keep-xmp                    Do not remove XMP metadata (JPEG, PNG, WebP).
   --keep-iptc                   Do not remove IPTC metadata (JPEG APP13).
+  --lossy-transparent           Allow changing the hidden colors of fully
+                                  transparent pixels (PNG). Invisible, but
+                                  it matters for textures that are filtered
+                                  or premultiplied.
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
-  --png-lossless-transparent    Prohibit altering hidden colors of fully
-                                  transparent pixels. By default their RGB
-                                  values may change: invisible, but it
-                                  matters for textures that are filtered or
-                                  premultiplied.
+  --png-lossless-transparent    Keep the hidden colors of fully transparent
+                                  pixels. This is now the default; kept for
+                                  old command lines.
   --png-keep <list>             Do not remove these PNG chunks
                                   (comma-separated, e.g. pHYs,tEXt).
   --zip-deflate                 Try deflate even if not compressed originally.
