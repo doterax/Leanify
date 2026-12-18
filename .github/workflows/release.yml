@@ -53,65 +53,39 @@ jobs:
           name: leanify-linux-arm64
           path: leanify-linux-arm64.tar.gz
 
+  # The arm64 pool behind macos-latest is often full: GitHub then cancels the job after 15 minutes without running
+  # it. Up to two more attempts follow, each only when the one before did not succeed; the release needs one success.
   build-macos-arm:
     name: macOS ARM build
-    runs-on: macos-latest
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      runner: macos-latest
+      asset: leanify-macos-arm64
 
-    env:
-      # Oldest macOS the binary runs on. Without it Xcode targets the runner's own macOS (26 on macos-latest).
-      # 11.0: first macOS on Apple Silicon, and what Taskflow's std::atomic::wait needs (std::filesystem: 10.15).
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
+  build-macos-arm-retry1:
+    name: macOS ARM build (retry 1)
+    needs: build-macos-arm
+    if: ${{ !cancelled() && contains(fromJSON('["failure", "cancelled"]'), needs.build-macos-arm.result) }}
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      runner: macos-latest
+      asset: leanify-macos-arm64
 
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build
-        run: make -j$(sysctl -n hw.ncpu)
-
-      - name: Minimum macOS
-        run: otool -l leanify | grep -A4 LC_BUILD_VERSION
-
-      - name: Test
-        run: bash tests/run_tests.sh ./leanify
-
-      - name: Package
-        run: tar czf leanify-macos-arm64.tar.gz leanify
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: leanify-macos-arm64
-          path: leanify-macos-arm64.tar.gz
+  build-macos-arm-retry2:
+    name: macOS ARM build (retry 2)
+    needs: build-macos-arm-retry1
+    if: ${{ !cancelled() && contains(fromJSON('["failure", "cancelled"]'), needs.build-macos-arm-retry1.result) }}
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      runner: macos-latest
+      asset: leanify-macos-arm64
 
   build-macos-intel:
     name: macOS Intel build
-    runs-on: macos-15-intel
-
-    env:
-      # Oldest macOS the binary runs on. Without it Xcode targets the runner's own macOS (26 on macos-latest).
-      # 11.0: first macOS on Apple Silicon, and what Taskflow's std::atomic::wait needs (std::filesystem: 10.15).
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build
-        run: make -j$(sysctl -n hw.ncpu)
-
-      - name: Minimum macOS
-        run: otool -l leanify | grep -A4 LC_BUILD_VERSION
-
-      - name: Test
-        run: bash tests/run_tests.sh ./leanify
-
-      - name: Package
-        run: tar czf leanify-macos-x86_64.tar.gz leanify
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: leanify-macos-x86_64
-          path: leanify-macos-x86_64.tar.gz
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      runner: macos-15-intel
+      asset: leanify-macos-x86_64
 
   build-windows:
     name: Windows build
@@ -198,7 +172,26 @@ jobs:
 
   release:
     name: Create Release
-    needs: [build-linux, build-linux-arm, build-macos-arm, build-macos-intel, build-windows, build-windows-arm]
+    needs:
+      - build-linux
+      - build-linux-arm
+      - build-macos-arm
+      - build-macos-arm-retry1
+      - build-macos-arm-retry2
+      - build-macos-intel
+      - build-windows
+      - build-windows-arm
+    # Every build must succeed, macOS ARM in any of its attempts.
+    if: >-
+      ${{ !cancelled()
+        && needs.build-linux.result == 'success'
+        && needs.build-linux-arm.result == 'success'
+        && needs.build-macos-intel.result == 'success'
+        && needs.build-windows.result == 'success'
+        && needs.build-windows-arm.result == 'success'
+        && (needs.build-macos-arm.result == 'success'
+          || needs.build-macos-arm-retry1.result == 'success'
+          || needs.build-macos-arm-retry2.result == 'success') }}
     runs-on: ubuntu-latest
 
     steps:
