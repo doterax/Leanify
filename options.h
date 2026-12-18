@@ -41,6 +41,11 @@ struct Options {
     std::vector<std::string> keep_chunks;
   } png;
 
+  struct Webp {
+    // Lossy WebP: the SSIMULACRA2 score (0..100] that lossless still images re-encoded as lossy must reach. 0 = off.
+    double lossy_target = 0.0;
+  } webp;
+
   struct Zip {
     // Try deflate even for entries that were stored uncompressed.
     bool force_deflate = false;

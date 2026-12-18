@@ -9,7 +9,7 @@
 #   1. Determinism: leanify produces identical output on two independent runs
 #   2. Correctness: output matches the pre-computed expected results in tests/output
 #   3. Lossy modes: tests/output_lossy after --json-lossy 1e-6, tests/output_lossy_transparent after
-#      --lossy-transparent
+#      --lossy-transparent, tests/output_webp_lossy after --webp-lossy 90
 #   4. Fast mode sanity: -f never empties, grows or truncates a file
 #   5. Options: -o, --keep-mtime, --ext-include/--ext-exclude, metadata --keep-* / --png-keep
 #
@@ -246,6 +246,7 @@ lossy_test() {  # lossy_test <expected dir> <name> <options...>
 }
 lossy_test "$SCRIPT_DIR/output_lossy" "JSON lossy mode" --json-lossy 1e-6
 lossy_test "$SCRIPT_DIR/output_lossy_transparent" "Lossy transparent mode" --lossy-transparent
+lossy_test "$SCRIPT_DIR/output_webp_lossy" "WebP lossy mode" --webp-lossy 90
 
 # --- Test 4: Fast mode sanity ---
 # Fast mode takes other code paths (no recompression). Its output is not pinned by golden files, but it must never

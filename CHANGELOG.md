@@ -7,6 +7,9 @@
   and unknown chunks are removed unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`. Every re-encoded
   image is decoded and compared with the original before it is used. Lossy image data is never touched. With
   `--lossy-transparent`, the hidden colors of fully transparent pixels in lossless images may change, as for PNG.
++ WebP lossy mode, opt-in: `--webp-lossy <score>` re-encodes lossless still images as lossy at the lowest quality
+  that keeps the given SSIMULACRA 2 score (90 visually lossless, 70 high quality), when that is smaller. Alpha stays
+  lossless; lossy images and animations are never re-encoded. The metric is a deterministic port of libjxl's.
 
 ## Behaviour changes
 

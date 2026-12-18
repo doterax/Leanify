@@ -31,5 +31,11 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
       << ";png_keep=";
   for (const auto& chunk : png.keep_chunks)
     tag << chunk << ',';
+  // Only when given, so that the tags of the lossless modes stay as they were.
+  if (webp.lossy_target > 0) {
+    char target[32];
+    snprintf(target, sizeof(target), "%.17g", webp.lossy_target);
+    tag << ";webp_lossy=" << target;
+  }
   return tag.str();
 }

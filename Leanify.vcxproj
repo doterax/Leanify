@@ -606,6 +606,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="log.cpp" />
     <ClCompile Include="options.cpp" />
+    <ClCompile Include="ssimulacra2.cpp" />
     <ClCompile Include="utils.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -640,6 +641,7 @@
     <ClInclude Include="log.h" />
     <ClInclude Include="options.h" />
     <ClInclude Include="resource.h" />
+    <ClInclude Include="ssimulacra2.h" />
     <ClInclude Include="utils.h" />
     <ClInclude Include="version.h" />
   </ItemGroup>

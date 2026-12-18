@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include "../bytes.h"
 #include "../leanify.h"
 #include "../log.h"
+#include "../ssimulacra2.h"
 
 #include "src/dsp/dsp.h"
 #include "src/dsp/lossless.h"
@@ -329,6 +332,161 @@ bool BitstreamSize(const OutChunk& bitstream, int* width, int* height) {
   return BuildFile({ bitstream }, &file) && WebPGetInfo(file.data(), file.size(), width, height);
 }
 
+// --- Lossy re-encoding of lossless images (--webp-lossy) ---
+
+// Whether the encoder converts RGB to YUV with libwebp's iterative "sharp" method, which keeps colored edges crisper.
+constexpr bool kSharpYuv = true;
+
+bool HasTransparency(const Rgba& image) {
+  for (size_t i = 3; i < image.pixels.size(); i += 4)
+    if (image.pixels[i] != 0xFF)
+      return true;
+  return false;
+}
+
+// The SSIMULACRA2 score of |candidate| against |original|. With transparency, the lower of the scores over a dark and
+// a bright background, as libjxl's ssimulacra2 tool computes it, so that errors count whatever the image is shown on;
+// the colors of fully transparent pixels do not count. Stops early once a score is below |stop_below|.
+double WorstScore(const Rgba& original, const Rgba& candidate, bool transparent, double stop_below) {
+  auto score = [&](float background) {
+    return ssimulacra2::Score(original.pixels.data(), candidate.pixels.data(), original.width, original.height,
+                              background);
+  };
+  if (!transparent)
+    return score(0.5f);
+  const double dark = score(0.1f);
+  return dark < stop_below ? dark : std::min(dark, score(0.9f));
+}
+
+// Whether |result| is an acceptable lossy version of |original|: the same size and alpha, and a high enough score.
+bool LossyMatches(const Rgba& original, const Rgba& result) {
+  if (original.width != result.width || original.height != result.height ||
+      original.pixels.size() != result.pixels.size())
+    return false;
+  for (size_t i = 3; i < original.pixels.size(); i += 4)
+    if (original.pixels[i] != result.pixels[i])
+      return false;
+  const double target = GetOptions().webp.lossy_target;
+  return WorstScore(original, result, HasTransparency(original), target) >= target;
+}
+
+// The VP8 bitstream of |image| encoded at |quality|. The encoder may change the colors of fully transparent pixels.
+bool EncodeVp8(const Rgba& image, int quality, vector<uint8_t>* out) {
+  WebPConfig config;
+  WebPPicture picture;
+  if (!WebPConfigInit(&config) || !WebPPictureInit(&picture))
+    return false;
+  config.quality = static_cast<float>(quality);
+  config.method = 6;
+  config.thread_level = 0;
+  config.use_sharp_yuv = kSharpYuv;
+  config.exact = 0;
+  // The alpha plane is encoded separately, once; this one is thrown away.
+  config.alpha_compression = 0;
+  picture.use_argb = 1;
+  picture.width = image.width;
+  picture.height = image.height;
+  WebPMemoryWriter writer;
+  WebPMemoryWriterInit(&writer);
+  picture.writer = WebPMemoryWrite;
+  picture.custom_ptr = &writer;
+  bool ok = WebPPictureImportRGBA(&picture, image.pixels.data(), image.width * 4) && WebPEncode(&config, &picture);
+  WebPPictureFree(&picture);
+  vector<Chunk> chunks;
+  ok = ok && writer.size > kRiffHeaderSize &&
+       ParseChunks(writer.mem + kRiffHeaderSize, writer.size - kRiffHeaderSize, &chunks) && !chunks.empty() &&
+       chunks.back().tag == kTagVp8;
+  if (ok)
+    out->assign(chunks.back().data, chunks.back().data + chunks.back().size);
+  WebPMemoryWriterClear(&writer);
+  return ok;
+}
+
+// |vp8| decoded into |out|, with the alpha of |original|. |out| already has the size of |original|.
+bool DecodeVp8(const vector<uint8_t>& vp8, const Rgba& original, Rgba* out) {
+  vector<uint8_t> file;
+  if (!BuildFile({ { kTagVp8, vp8 } }, &file))
+    return false;
+  int w, h;
+  if (!WebPGetInfo(file.data(), file.size(), &w, &h) || w != original.width || h != original.height ||
+      !WebPDecodeRGBAInto(file.data(), file.size(), out->pixels.data(), out->pixels.size(), w * 4))
+    return false;
+  for (size_t i = 3; i < out->pixels.size(); i += 4)
+    out->pixels[i] = original.pixels[i];
+  return true;
+}
+
+size_t ChunkCost(size_t size) {
+  return kChunkHeaderSize + size + (size & 1);
+}
+
+// |image| encoded as lossy (VP8, with a lossless ALPH if it has transparency) at the lowest quality whose SSIMULACRA2
+// score still reaches the target, if that takes fewer bytes than the lossless bitstream of |lossless_size| bytes.
+bool EncodeLossy(const Rgba& image, size_t lossless_size, vector<OutChunk>* out) {
+  const double target = GetOptions().webp.lossy_target;
+  if (image.width < ssimulacra2::kMinSize || image.height < ssimulacra2::kMinSize)
+    return false;
+  // The peak of the search: a decoded candidate, the encoder's working copies and the metric.
+  const uint64_t pixels = static_cast<uint64_t>(image.width) * static_cast<uint64_t>(image.height);
+  if (!ReserveDecompressBudget(pixels * (ssimulacra2::kBytesPerPixel + 32)))
+    return false;
+
+  const bool transparent = HasTransparency(image);
+  OutChunk alph{ kTagAlph, {} };
+  // The lossless format needs no VP8X; with alpha, the lossy one does.
+  size_t fixed_cost = 0;
+  if (transparent) {
+    vector<uint8_t> alpha(static_cast<size_t>(pixels));
+    for (size_t i = 0; i < alpha.size(); i++)
+      alpha[i] = image.pixels[i * 4 + 3];
+    if (!EncodeAlpha(alpha.data(), image.width, image.height, &alph.data))
+      return false;
+    fixed_cost = ChunkCost(kVp8xSize) + ChunkCost(alph.data.size());
+  }
+  const size_t max_cost = ChunkCost(lossless_size);
+  if (fixed_cost >= max_cost)
+    return false;
+
+  Rgba candidate;
+  candidate.width = image.width;
+  candidate.height = image.height;
+  candidate.pixels.resize(image.pixels.size());
+  // Whether |quality| reaches the target; then |vp8| holds the bitstream and |score| the score.
+  auto passes = [&](int quality, vector<uint8_t>* vp8, double* score) {
+    if (!EncodeVp8(image, quality, vp8) || !DecodeVp8(*vp8, image, &candidate))
+      return false;
+    *score = WorstScore(image, candidate, transparent, target);
+    return *score >= target;
+  };
+
+  // Binary search for the lowest quality that passes; the score grows with the quality, almost always.
+  vector<uint8_t> best, vp8;
+  double best_score, score;
+  int best_quality = 100;
+  if (!passes(100, &best, &best_score))
+    return false;
+  int low = 0;
+  while (low < best_quality) {
+    const int mid = (low + best_quality) / 2;
+    if (passes(mid, &vp8, &score)) {
+      best_quality = mid;
+      best.swap(vp8);
+      best_score = score;
+    } else {
+      low = mid + 1;
+    }
+  }
+  if (fixed_cost + ChunkCost(best.size()) >= max_cost)
+    return false;
+  VerbosePrint("WebP lossy: quality " + std::to_string(best_quality) + ", SSIMULACRA2 " +
+               std::to_string(best_score) + ".");
+  out->clear();
+  if (transparent)
+    out->push_back(std::move(alph));
+  out->push_back({ kTagVp8, std::move(best) });
+  return true;
+}
+
 // One image: a VP8L bitstream, or a VP8 bitstream with an optional ALPH before it.
 struct Image {
   const Chunk* alph = nullptr;
@@ -336,8 +494,9 @@ struct Image {
 };
 
 // The chunks to write for |image|. |decoded| is the image already decoded, or null. |still| allows dropping a fully
-// opaque alpha plane (an animation frame keeps it: it is blended over the previous frames).
-vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool still) {
+// opaque alpha plane (an animation frame keeps it: it is blended over the previous frames) and, with --webp-lossy,
+// re-encoding a lossless image as lossy; then |*lossy| is set.
+vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool still, bool* lossy = nullptr) {
   vector<OutChunk> original;
   if (image.alph != nullptr)
     original.push_back(Copy(*image.alph));
@@ -358,15 +517,30 @@ vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool sti
     return original;
 
   if (image.bitstream->tag == kTagVp8l) {
+    vector<OutChunk> result = original;
     OutChunk candidate{ kTagVp8l, {} };
-    Rgba check;
-    if (!EncodeVp8l(*decoded, &candidate.data) || candidate.data.size() >= image.bitstream->size)
-      return original;
-    if (!DecodeImage(nullptr, candidate, width, height, &check) || !SameImage(*decoded, check)) {
-      LogError("WebP lossless re-encode failed verification, image kept unchanged.");
-      return original;
+    if (EncodeVp8l(*decoded, &candidate.data) && candidate.data.size() < image.bitstream->size) {
+      Rgba check;
+      if (!DecodeImage(nullptr, candidate, width, height, &check) || !SameImage(*decoded, check)) {
+        LogError("WebP lossless re-encode failed verification, image kept unchanged.");
+        return original;
+      }
+      result = { std::move(candidate) };
     }
-    return { candidate };
+    vector<OutChunk> lossy_result;
+    if (still && lossy != nullptr && GetOptions().webp.lossy_target > 0 &&
+        EncodeLossy(*decoded, result.back().data.size(), &lossy_result)) {
+      Rgba check;
+      if (!DecodeImage(lossy_result.size() == 2 ? &lossy_result[0] : nullptr, lossy_result.back(), width, height,
+                       &check) ||
+          !LossyMatches(*decoded, check)) {
+        LogError("WebP lossy re-encode failed verification, image kept lossless.");
+        return result;
+      }
+      *lossy = true;
+      return lossy_result;
+    }
+    return result;
   }
 
   if (image.alph == nullptr)
@@ -521,15 +695,16 @@ bool Rewrite(const uint8_t* data, size_t size, vector<uint8_t>* out) {
   // Build the chunks after VP8X.
   vector<OutChunk> body;
   bool kept_icc = false, kept_exif = false, kept_xmp = false;
-  bool has_alph = false;
+  bool has_alph = false, lossy = false, vp8 = false;
   uint8_t vp8l_alpha_hint = 0;
   for (size_t i = extended ? 1 : 0; i < chunks.size(); i++) {
     const Chunk& c = chunks[i];
     if (c.tag == kTagAlph) {
       continue;
     } else if (IsImageTag(c.tag)) {
-      for (auto& o : OptimizeImage(image, &original, true)) {
+      for (auto& o : OptimizeImage(image, &original, true, &lossy)) {
         has_alph |= o.tag == kTagAlph;
+        vp8 |= o.tag == kTagVp8;
         // VP8L header: signature byte, then 14 + 14 bits of size, then the alpha_is_used bit.
         if (o.tag == kTagVp8l && o.data.size() >= 5)
           vp8l_alpha_hint = (ReadLE32(o.data.data() + 1) >> 28) & 1;
@@ -568,15 +743,19 @@ bool Rewrite(const uint8_t* data, size_t size, vector<uint8_t>* out) {
       new_flags |= kFlagExif;
     if (kept_xmp)
       new_flags |= kFlagXmp;
-    const bool vp8 = image.bitstream != nullptr && image.bitstream->tag == kTagVp8;
-    if (vp8 && image.alph != nullptr && !has_alph)
+    if (vp8 && (image.alph != nullptr || lossy) && !has_alph)
       new_flags &= ~kFlagAlpha;
+    if (lossy && has_alph)
+      new_flags |= kFlagAlpha;
     // The simple container holds one image and nothing else; VP8L carries its own alpha.
     const bool simple = !animated && !kept_icc && !kept_exif && !kept_xmp &&
                         (new_flags & ~kFlagAlpha) == 0 &&
                         (vp8 ? !has_alph : ((new_flags & kFlagAlpha) != 0) == (vp8l_alpha_hint != 0));
     if (!simple)
       file.push_back(MakeVp8x(new_flags, canvas_width, canvas_height));
+  } else if (lossy && has_alph) {
+    // A lossless image in the simple container, now lossy with alpha: that needs the extended one.
+    file.push_back(MakeVp8x(kFlagAlpha, original.width, original.height));
   }
   for (auto& c : body)
     file.push_back(std::move(c));
@@ -587,7 +766,8 @@ bool Rewrite(const uint8_t* data, size_t size, vector<uint8_t>* out) {
 
   if (!animated) {
     Rgba result;
-    if (!Decode(out->data(), out->size(), &result) || !SameImage(original, result)) {
+    if (!Decode(out->data(), out->size(), &result) ||
+        !(lossy ? LossyMatches(original, result) : SameImage(original, result))) {
       LogError("WebP rewrite failed verification, file kept unchanged.");
       return false;
     }

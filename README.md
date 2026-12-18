@@ -290,6 +290,15 @@ A still image that no longer needs the extended format (`VP8X`) is written in th
 Every re-encoded image is decoded and compared with the original before it is used. Fast mode (`-f`) only removes
 metadata.
 
+**Lossy mode** (`--webp-lossy <score>`, off by default): lossless still images (`VP8L`) may be re-encoded as lossy
+(`VP8`) at the lowest quality whose [SSIMULACRA 2](https://github.com/cloudinary/ssimulacra2) score still reaches
+`<score>`, when that is smaller than the lossless result. 90 is visually lossless, 70 high quality. The alpha plane
+stays lossless; for images with transparency the score is the worse of the two over a dark and a bright background,
+as libjxl's `ssimulacra2` tool computes it, and the hidden colors of fully transparent pixels may change. Images that
+are already lossy are never re-encoded, so running Leanify again loses nothing more. Animations and images smaller
+than 8×8 stay lossless. The final file is decoded and scored again before it is used. Leanify's own port of the
+metric gives the same score on every platform.
+
 
 #### WOFF font (.woff)
 
@@ -368,6 +377,11 @@ Usage: leanify [options] paths
                                   old command lines.
   --png-keep <list>             Do not remove these PNG chunks
                                   (comma-separated, e.g. pHYs,tEXt).
+  --webp-lossy <score>          Re-encode lossless WebP still images as lossy
+                                  when that is smaller and keeps this
+                                  SSIMULACRA2 score (0-100): 90 is visually
+                                  lossless, 70 high quality. Alpha stays
+                                  lossless. Default: 0 (off).
   --zip-deflate                 Try deflate even if not compressed originally.
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
@@ -433,7 +447,8 @@ Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built 
 [Zopfli and ZopfliPNG](https://github.com/google/zopfli), [LodePNG](https://github.com/lvandeve/lodepng),
 [mozjpeg](https://github.com/mozilla/mozjpeg), [libwebp](https://chromium.googlesource.com/webm/libwebp), [LZMA SDK](https://www.7-zip.org/sdk.html),
 [pugixml](https://pugixml.org/), [nlohmann/json](https://github.com/nlohmann/json),
-[CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow).
+[CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow). The SSIMULACRA 2
+metric is ported from [libjxl](https://github.com/libjxl/libjxl) (BSD-3-Clause).
 
 
 

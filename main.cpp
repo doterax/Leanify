@@ -217,6 +217,14 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
         return {};
       });
 
+  // WebP options
+  app.add_option("--webp-lossy", options->webp.lossy_target,
+                 "Re-encode lossless WebP still images as lossy when that\n"
+                 "  is smaller and keeps this SSIMULACRA2 score (0-100):\n"
+                 "  90 is visually lossless, 70 high quality. Alpha stays\n"
+                 "  lossless. Default: 0 (off).")
+      ->check(CLI::Range(0.0, 100.0));
+
   // ZIP options
   app.add_flag("--zip-deflate", options->zip.force_deflate,
                "Try deflate even if not compressed originally.");

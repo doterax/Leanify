@@ -81,6 +81,9 @@
     <ClCompile Include="options.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ssimulacra2.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="lib\zopflipng\zopflipng_lib.cc">
       <Filter>Source Files\lib\zopflipng</Filter>
     </ClCompile>
@@ -645,6 +648,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="options.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ssimulacra2.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="formats\format.h">
