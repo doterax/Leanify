@@ -193,9 +193,10 @@ size_t Tar::Leanify(size_t size_leanified /*= 0*/) {
     p_write += kBlockSize;
   }
 
-  // Terminate with up to 2 zero-filled records, but never write past the end of the original archive: an archive
-  // that had no room for them before cannot have grown.
-  size_t trailer = std::min(kTrailerSize, static_cast<size_t>(read_end - p_write));
+  // Terminate with up to 2 zero-filled records, but never grow: an archive that had no room for them before keeps
+  // only what fits in its original size. (fp_ has moved back by size_leanified: the limit is fp_ + size_, not
+  // read_end, or an archive inside a container would grow by up to size_leanified bytes.)
+  size_t trailer = std::min(kTrailerSize, static_cast<size_t>(fp_ + size_ - p_write));
   memset(p_write, 0, trailer);
   size_ = p_write + trailer - fp_;
   return size_;

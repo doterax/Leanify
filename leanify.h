@@ -50,6 +50,11 @@ class DecompressBudgetScope {
   uint64_t saved_budget_;
 };
 
+// Called by a format whose check of its own result failed (the result is then dropped and the input kept). That is
+// a bug in the format's writer, never in the input: the fuzz harness treats it as a failure. Counted per thread.
+void ReportVerificationFailure();
+uint64_t VerificationFailureCount();
+
 // Raw deflate and zlib streams compressed with zopfli, using the configured number of iterations.
 MallocBuffer ZopfliDeflateRaw(const uint8_t* data, size_t size);
 MallocBuffer ZopfliZlib(const uint8_t* data, size_t size);

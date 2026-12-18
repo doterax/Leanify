@@ -265,16 +265,26 @@ MY_CPU_64BIT means that processor can work with 64-bit registers.
 
 #ifdef MY_CPU_LE_UNALIGN
 
-#define GetUi16(p) (*(const UInt16 *)(const void *)(p))
-#define GetUi32(p) (*(const UInt32 *)(const void *)(p))
+/* Leanify: unaligned loads and stores go through memcpy, which compiles to the same single instruction but, unlike
+   a cast to UInt32* and the like, is defined for any address (UBSan). Used by the Ui and Be macros below. */
+#include <string.h>
+static __inline UInt16 MyLoad16(const void *p) { UInt16 v; memcpy(&v, p, 2); return v; }
+static __inline UInt32 MyLoad32(const void *p) { UInt32 v; memcpy(&v, p, 4); return v; }
+static __inline UInt64 MyLoad64(const void *p) { UInt64 v; memcpy(&v, p, 8); return v; }
+static __inline void MyStore16(void *p, UInt16 v) { memcpy(p, &v, 2); }
+static __inline void MyStore32(void *p, UInt32 v) { memcpy(p, &v, 4); }
+static __inline void MyStore64(void *p, UInt64 v) { memcpy(p, &v, 8); }
+
+#define GetUi16(p) MyLoad16(p)
+#define GetUi32(p) MyLoad32(p)
 #ifdef MY_CPU_LE_UNALIGN_64
-#define GetUi64(p) (*(const UInt64 *)(const void *)(p))
+#define GetUi64(p) MyLoad64(p)
 #endif
 
-#define SetUi16(p, v) { *(UInt16 *)(void *)(p) = (v); }
-#define SetUi32(p, v) { *(UInt32 *)(void *)(p) = (v); }
+#define SetUi16(p, v) { MyStore16((p), (UInt16)(v)); }
+#define SetUi32(p, v) { MyStore32((p), (UInt32)(v)); }
 #ifdef MY_CPU_LE_UNALIGN_64
-#define SetUi64(p, v) { *(UInt64 *)(void *)(p) = (v); }
+#define SetUi64(p, v) { MyStore64((p), (UInt64)(v)); }
 #endif
 
 #else
@@ -332,20 +342,20 @@ MY_CPU_64BIT means that processor can work with 64-bit registers.
 #pragma intrinsic(_byteswap_uint64)
 
 /* #define GetBe16(p) _byteswap_ushort(*(const UInt16 *)(const Byte *)(p)) */
-#define GetBe32(p) _byteswap_ulong (*(const UInt32 *)(const void *)(p))
-#define GetBe64(p) _byteswap_uint64(*(const UInt64 *)(const void *)(p))
+#define GetBe32(p) _byteswap_ulong (MyLoad32(p))
+#define GetBe64(p) _byteswap_uint64(MyLoad64(p))
 
-#define SetBe32(p, v) (*(UInt32 *)(void *)(p)) = _byteswap_ulong(v)
+#define SetBe32(p, v) MyStore32((p), _byteswap_ulong(v))
 
 #elif defined(MY_CPU_LE_UNALIGN) && ( \
        (defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 3))) \
     || (defined(__clang__) && MY__has_builtin(__builtin_bswap16)) )
 
 /* #define GetBe16(p) __builtin_bswap16(*(const UInt16 *)(const void *)(p)) */
-#define GetBe32(p) __builtin_bswap32(*(const UInt32 *)(const void *)(p))
-#define GetBe64(p) __builtin_bswap64(*(const UInt64 *)(const void *)(p))
+#define GetBe32(p) __builtin_bswap32(MyLoad32(p))
+#define GetBe64(p) __builtin_bswap64(MyLoad64(p))
 
-#define SetBe32(p, v) (*(UInt32 *)(void *)(p)) = __builtin_bswap32(v)
+#define SetBe32(p, v) MyStore32((p), __builtin_bswap32(v))
 
 #else
 

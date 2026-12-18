@@ -1,3 +1,27 @@
+# 0.5.1 (unreleased)
+
++ Fix: a small JPEG declaring huge dimensions (e.g. 65471 x 63679 in 1.2 KB) made Leanify allocate gigabytes of
+  memory. The decoded coefficients now count against the per-file decompression limit; larger images are left as
+  they are.
+
++ Damaged JPEG files (truncated, corrupt data, extraneous bytes: anything the decoder warns about) are left unchanged.
+  Before, the decoder filled the missing data with grey and Leanify wrote that out as a complete image; a tiny
+  truncated file declaring a huge image also took seconds to process.
+
++ Fix: a tar archive without end-of-archive records, stored inside a ZIP after a member that shrank, grew by up to
+  1 KB of zero padding. The ZIP was then usually left unoptimized.
+
++ Fix: undefined behaviour found by the sanitizers, with output unchanged: unaligned reads in zopfli's match
+  comparisons and in UTF-16 / UTF-32 XML inside a container (which pugixml read in place); in the LZMA SDK used for
+  SWF, unaligned loads and stores and a left shift of a negative value (both vendored code).
+
++ Fuzz targets for every format (`make fuzz`, see `fuzz/README.md`), run in CI with AddressSanitizer and
+  UndefinedBehaviorSanitizer. Besides crashes, they fail when a result is larger than its input or when two runs
+  differ.
+
++ Release builds: the macOS arm64 build is retried up to twice when GitHub has no runner free for it.
+
+
 # 0.5.0 (2026-12-15)
 
 Leanify 0.5.0 is the first big release of the maintained fork. It fixes many crashes and silent data-loss bugs on

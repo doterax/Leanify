@@ -6,6 +6,7 @@
 
 #include <mozjpeg/jpeglib.h>
 
+#include "../leanify.h"
 #include "../log.h"
 #include "../bytes.h"
 #include "../utils.h"
@@ -30,12 +31,36 @@ bool IsXmpSegment(const jpeg_saved_marker_ptr marker) {
   return StartsWith(marker, kXmp, sizeof(kXmp)) || StartsWith(marker, kExtendedXmp, sizeof(kExtendedXmp));
 }
 
+// Charges the DCT coefficients of the image whose header |info| has read to the decompression budget. mozjpeg keeps
+// them all in memory (no backing store), sized by the dimensions in the header alone: a 1 KB file can declare a
+// 65535 x 65535 image and ask for gigabytes. Too large for the budget: the image is left as it is.
+bool ReserveCoefficientMemory(const jpeg_decompress_struct& info) {
+  uint64_t bytes = 0;
+  for (int i = 0; i < info.num_components; i++)
+    bytes += static_cast<uint64_t>(info.comp_info[i].width_in_blocks) * info.comp_info[i].height_in_blocks *
+             sizeof(JBLOCK);
+  return ReserveDecompressBudget(bytes);
+}
+
 void mozjpeg_error_handler(j_common_ptr cinfo) {
   (*cinfo->err->output_message)(cinfo);
 
   if (cinfo->client_data != nullptr)
     jpeg_destroy(static_cast<j_common_ptr>(cinfo->client_data));
 
+  longjmp(setjmp_buffer, 1);
+}
+
+// Warnings while decoding (corrupt or truncated data, extraneous bytes, ...) mean the decoder had to guess: missing
+// data is filled with zeros, which re-encoding would write out as if it were part of the image, and other decoders may
+// show something else. Such a file is left as it is. Stopping at the first warning also keeps a tiny truncated file
+// that declares a huge image from costing seconds of decoding.
+void mozjpeg_warning_handler(j_common_ptr cinfo, int msg_level) {
+  if (msg_level >= 0)
+    return;  // trace messages
+  char message[JMSG_LENGTH_MAX];
+  (*cinfo->err->format_message)(cinfo, message);
+  VerbosePrint("JPEG data is damaged (", message, "), skip.");
   longjmp(setjmp_buffer, 1);
 }
 
@@ -98,6 +123,7 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   jpeg_error_mgr jsrcerr;
   srcinfo.err = jpeg_std_error(&jsrcerr);
   jsrcerr.error_exit = mozjpeg_error_handler;
+  jsrcerr.emit_message = mozjpeg_warning_handler;
 
   if (setjmp(setjmp_buffer)) {
     jpeg_destroy_decompress(&srcinfo);
@@ -167,6 +193,12 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
         break;
       }
     }
+  }
+
+  if (!ReserveCoefficientMemory(srcinfo)) {
+    VerbosePrint("JPEG image too large for the memory limit, skip.");
+    jpeg_destroy_decompress(&srcinfo);
+    return Format::Leanify(size_leanified);
   }
 
   /* Read source file as DCT coefficients */

@@ -181,7 +181,8 @@ for every marker and comment.
 
 Optimize with `mozjpeg`.
 
-Files with multi-picture data (`MPF`: MPO, Ultra HDR) or data after the end of the image (e.g. motion photos) are left untouched.
+Files with multi-picture data (`MPF`: MPO, Ultra HDR), data after the end of the image (e.g. motion photos), or
+damaged data (truncated or corrupt) are left untouched.
 
 
 #### Lua object file (.lua, .luac)

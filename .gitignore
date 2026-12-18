@@ -10,3 +10,6 @@ Clang-Release/
 *.a
 .test_tmp_*
 *.d
+fuzz/build/
+fuzz/corpus/
+fuzz/artifacts/
