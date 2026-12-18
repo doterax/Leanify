@@ -138,6 +138,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   if (target->magic_size && (size < target->magic_size || memcmp(data, target->magic, target->magic_size) != 0))
     input.assign(target->magic, target->magic + target->magic_size);
   input.insert(input.end(), data, data + size);
+  if (input.empty())
+    return 0;  // buffer.data() would be null, and glibc declares memcpy's arguments nonnull
   SetOptions(OptionsFor(input));
 
   const uint64_t failures = VerificationFailureCount();
