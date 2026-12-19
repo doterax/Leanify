@@ -24,6 +24,7 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 void ZopfliInitLZ77Store(const unsigned char* data, ZopfliLZ77Store* store) {
   store->size = 0;
@@ -291,6 +292,22 @@ match is the earlier position to compare.
 end is the last possible byte, beyond which to stop looking.
 safe_end is a few (8) bytes before end, for comparing multiple bytes at once.
 */
+/* Leanify: equality of n bytes through memcpy, which compiles to one load each but, unlike a cast to size_t*, is
+defined for unaligned addresses (UBSan, strict-alignment CPUs). */
+static int SameBytes8(const unsigned char* a, const unsigned char* b) {
+  size_t x, y;
+  memcpy(&x, a, sizeof(x));
+  memcpy(&y, b, sizeof(y));
+  return x == y;
+}
+
+static int SameBytes4(const unsigned char* a, const unsigned char* b) {
+  unsigned int x, y;
+  memcpy(&x, a, sizeof(x));
+  memcpy(&y, b, sizeof(y));
+  return x == y;
+}
+
 static const unsigned char* GetMatch(const unsigned char* scan,
                                      const unsigned char* match,
                                      const unsigned char* end,
@@ -298,14 +315,13 @@ static const unsigned char* GetMatch(const unsigned char* scan,
 
   if (sizeof(size_t) == 8) {
     /* 8 checks at once per array bounds check (size_t is 64-bit). */
-    while (scan < safe_end && *((size_t*)scan) == *((size_t*)match)) {
+    while (scan < safe_end && SameBytes8(scan, match)) {
       scan += 8;
       match += 8;
     }
   } else if (sizeof(unsigned int) == 4) {
     /* 4 checks at once per array bounds check (unsigned int is 32-bit). */
-    while (scan < safe_end
-        && *((unsigned int*)scan) == *((unsigned int*)match)) {
+    while (scan < safe_end && SameBytes4(scan, match)) {
       scan += 4;
       match += 4;
     }

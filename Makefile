@@ -49,7 +49,7 @@ else
     TARGET := leanify
 endif
 
-.PHONY:     leanify asan debug install uninstall clean
+.PHONY:     leanify asan debug install uninstall clean fuzz
 
 leanify:    $(LEANIFY_OBJ) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) $(ZOPFLIPNG_OBJ)
 	$(CXX) $^ $(LDFLAGS) $(LDLIBS) -o $(TARGET)
@@ -70,6 +70,69 @@ debug: LDFLAGS := $(filter-out -s -flto -static,$(LDFLAGS))
 debug: CFLAGS := $(filter-out -flto,$(CFLAGS))
 debug: leanify
 
+# Fuzz targets (fuzz/README.md): fuzz/build/<engine>/fuzz_<format>, one per format, with objects of their own so
+# that they never mix with the release build. Defaults: clang, libFuzzer, ASan + UBSan. FUZZ_ENGINE=replay links a
+# driver that only replays files (any compiler, e.g. gcc); OSS-Fuzz would set FUZZ_ENGINE to $(LIB_FUZZING_ENGINE)
+# and FUZZ_FLAGS to its own CXXFLAGS.
+FUZZ_FORMATS  := leanify png jpeg zip gz pe lua ico icns woff dwf gft rdb swf json html vcf mime
+FUZZ_FLAGS    ?= -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+FUZZ_ENGINE   ?= -fsanitize=fuzzer
+ifeq ($(FUZZ_ENGINE), replay)
+    FUZZ_DIR      := fuzz/build/replay
+    FUZZ_COVERAGE ?=
+    FUZZ_MAIN     := $(FUZZ_DIR)/obj/fuzz/replay_main.o
+    FUZZ_LINK     :=
+else
+    FUZZ_DIR      := fuzz/build/libfuzzer
+    FUZZ_COVERAGE ?= -fsanitize=fuzzer-no-link
+    FUZZ_MAIN     :=
+    FUZZ_LINK     := $(FUZZ_ENGINE)
+endif
+ifeq ($(SYSTEM), Windows)
+    FUZZ_EXE := .exe
+else
+    FUZZ_LDLIBS := -lpthread
+endif
+FUZZ_SRC_OBJ  := $(filter-out main.o,$(LEANIFY_OBJ)) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) \
+                 $(ZOPFLIPNG_OBJ)
+FUZZ_C_OBJ    := $(addprefix $(FUZZ_DIR)/obj/,$(patsubst %.c,%.o,$(wildcard $(FUZZ_SRC_OBJ:.o=.c))))
+FUZZ_CC_OBJ   := $(addprefix $(FUZZ_DIR)/obj/,$(patsubst %.cc,%.o,$(wildcard $(FUZZ_SRC_OBJ:.o=.cc))))
+FUZZ_CXX_OBJ  := $(addprefix $(FUZZ_DIR)/obj/,$(patsubst %.cpp,%.o,$(wildcard $(FUZZ_SRC_OBJ:.o=.cpp)))) \
+                 $(FUZZ_DIR)/obj/fuzz/replay_main.o
+FUZZ_OBJ      := $(filter-out %/replay_main.o,$(FUZZ_CXX_OBJ)) $(FUZZ_CC_OBJ) $(FUZZ_C_OBJ)
+FUZZ_TARGETS  := $(patsubst %,$(FUZZ_DIR)/fuzz_%$(FUZZ_EXE),$(FUZZ_FORMATS))
+FUZZ_HARNESS  := $(patsubst %,$(FUZZ_DIR)/harness_%.o,$(FUZZ_FORMATS))
+
+fuzz: $(FUZZ_TARGETS)
+
+# pe.cpp overlays structs on the file data, which UBSan reports as misaligned reads as soon as a PE file sits at an odd
+# offset; the check stays off there until it reads with bytes.h like the other formats.
+$(FUZZ_DIR)/obj/formats/pe.o: FUZZ_FLAGS += -fno-sanitize=alignment
+
+# The LZMA SDK (vendored, 2021) calls its match finder through generic function pointers such as void (*)(void *),
+# which -fsanitize=function reports on every SWF it compresses. That is its design and works on every ABI; newer SDK
+# versions rewrote it. The check stays off for the LZMA objects only.
+$(filter $(FUZZ_DIR)/obj/lib/LZMA/%,$(FUZZ_C_OBJ)): FUZZ_FLAGS += -fno-sanitize=function
+
+$(FUZZ_TARGETS): $(FUZZ_DIR)/fuzz_%$(FUZZ_EXE): $(FUZZ_DIR)/harness_%.o $(FUZZ_OBJ) $(FUZZ_MAIN)
+	$(CXX) $(FUZZ_FLAGS) $(FUZZ_LINK) $^ $(LDLIBS) $(FUZZ_LDLIBS) -o $@
+
+$(FUZZ_HARNESS): $(FUZZ_DIR)/harness_%.o: fuzz/fuzz_leanify.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(FUZZ_FLAGS) $(FUZZ_COVERAGE) -std=c++20 -fno-rtti -DFUZZ_FORMAT=$* -c $< -o $@
+
+$(FUZZ_CXX_OBJ): $(FUZZ_DIR)/obj/%.o: %.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(FUZZ_FLAGS) $(FUZZ_COVERAGE) -std=c++20 -fno-rtti -c $< -o $@
+
+$(FUZZ_CC_OBJ): $(FUZZ_DIR)/obj/%.o: %.cc
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(FUZZ_FLAGS) $(FUZZ_COVERAGE) -std=c++20 -fno-rtti -c $< -o $@
+
+$(FUZZ_C_OBJ): $(FUZZ_DIR)/obj/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(FUZZ_FLAGS) $(FUZZ_COVERAGE) -c $< -o $@
+
 install: leanify
 	mkdir -p $(DESTDIR)$(BINDIR)
 	$(INSTALL) -m 755 $(TARGET) $(DESTDIR)$(BINDIR)/leanify
@@ -79,5 +142,6 @@ uninstall:
 
 clean:
 	rm -f $(LEANIFY_OBJ) $(LEANIFY_OBJ:.o=.d) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) $(ZOPFLIPNG_OBJ) $(TARGET)
+	rm -rf fuzz/build
 
--include $(LEANIFY_OBJ:.o=.d)
+-include $(LEANIFY_OBJ:.o=.d) $(wildcard $(FUZZ_DIR)/*.d $(FUZZ_DIR)/obj/*.d $(FUZZ_DIR)/obj/*/*.d)

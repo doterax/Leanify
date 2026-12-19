@@ -41,6 +41,7 @@ namespace {
 
 // Decompressed bytes the top-level file currently being processed (on this thread) may still produce.
 thread_local uint64_t decompress_budget = 0;
+thread_local uint64_t verification_failures = 0;
 constexpr uint64_t kMinDecompressBudget = 1ull << 30;  // 1 GiB
 constexpr uint64_t kDecompressBudgetFactor = 32;
 
@@ -55,6 +56,14 @@ bool ReserveDecompressBudget(uint64_t size) {
     return false;
   decompress_budget -= size;
   return true;
+}
+
+void ReportVerificationFailure() {
+  verification_failures++;
+}
+
+uint64_t VerificationFailureCount() {
+  return verification_failures;
 }
 
 DecompressBudgetScope::DecompressBudgetScope(size_t file_size) : saved_budget_(decompress_budget) {

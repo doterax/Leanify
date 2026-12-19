@@ -62,6 +62,27 @@ jobs:
       - name: Test
         run: bash tests/run_tests.sh ./leanify
 
+  fuzz:
+    name: Fuzzing (libFuzzer, ASan + UBSan, clang on ubuntu-24.04)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build fuzz targets
+        run: make -j$(nproc) fuzz CC=clang CXX=clang++
+
+      # Replays tests/input through every target, then fuzzes the main ones for 2 minutes in parallel.
+      - name: Fuzz
+        run: bash fuzz/run.sh 120
+
+      - name: Upload crash inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+
   build-macos:
     name: ${{ matrix.compiler.cc }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

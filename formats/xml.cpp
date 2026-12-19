@@ -1,5 +1,6 @@
 #include "xml.h"
 
+#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -64,8 +65,17 @@ Xml::Xml(void* p, size_t s, int depth) : Format(p, s, depth) {
   // parse_pi keeps processing instructions such as <?xml-stylesheet?> and <?mso-application?>; parse_ws_pcdata keeps
   // whitespace-only text so that RemoveInsignificantWhitespace() can decide what is safe to drop. Comments are not
   // parsed and therefore removed.
+  // pugixml reads UTF-16 and UTF-32 input as arrays of uint16_t / uint32_t, so it needs aligned data; a file inside a
+  // container can start at any address. (load_buffer copies the data anyway: the result doesn't depend on this.)
+  const void* data = fp_;
+  std::vector<uint32_t> aligned;
+  if (reinterpret_cast<uintptr_t>(fp_) % alignof(uint32_t) != 0) {
+    aligned.resize(size_ / sizeof(uint32_t) + 1);
+    memcpy(aligned.data(), fp_, size_);
+    data = aligned.data();
+  }
   pugi::xml_parse_result result =
-      doc_.load_buffer(fp_, size_,
+      doc_.load_buffer(data, size_,
                        pugi::parse_default | pugi::parse_declaration | pugi::parse_doctype | pugi::parse_pi |
                            pugi::parse_ws_pcdata);
   is_valid_ = result;
