@@ -1,0 +1,21 @@
+# libFuzzer dictionary for fuzz_webp: RIFF chunk names and the bitstream signatures Leanify's WebP code checks.
+"RIFF"
+"WEBP"
+"VP8 "
+"VP8L"
+"VP8X"
+"ALPH"
+"ANIM"
+"ANMF"
+"ICCP"
+"EXIF"
+"XMP "
+# VP8 key frame start code, VP8L signature byte
+"\x9d\x01\x2a"
+"\x2f"
+# VP8X flags: ICC, alpha, EXIF, XMP, animation
+"\x20\x00\x00\x00"
+"\x10\x00\x00\x00"
+"\x08\x00\x00\x00"
+"\x04\x00\x00\x00"
+"\x02\x00\x00\x00"

@@ -22,12 +22,14 @@
 #include "../formats/ico.h"
 #include "../formats/jpeg.h"
 #include "../formats/lua.h"
+#include "../formats/pdf.h"
 #include "../formats/pe.h"
 #include "../formats/png.h"
 #include "../formats/rdb.h"
 #include "../formats/swf.h"
 #include "../formats/woff.h"
 #include "../formats/zip.h"
+#include "../bytes.h"
 #include "../leanify.h"
 #include "../options.h"
 
@@ -46,6 +48,8 @@ struct Target {
   const char* filename;  // for formats chosen by extension
 };
 
+const uint8_t kWebpHeader[] = { 'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P' };
+
 #define MAGIC_TARGET(name, magic) { name, magic, sizeof(magic), "" }
 #define EXTENSION_TARGET(name, filename) { name, nullptr, 0, filename }
 const Target kTargets[] = {
@@ -55,6 +59,7 @@ const Target kTargets[] = {
   MAGIC_TARGET("lua", Lua::header_magic),
   MAGIC_TARGET("zip", Zip::header_magic),
   MAGIC_TARGET("pe", Pe::header_magic),
+  MAGIC_TARGET("pdf", Pdf::header_magic),
   MAGIC_TARGET("gz", Gz::header_magic),
   MAGIC_TARGET("ico", Ico::header_magic),
   MAGIC_TARGET("icns", Icns::header_magic),
@@ -63,6 +68,8 @@ const Target kTargets[] = {
   MAGIC_TARGET("gft", Gft::header_magic),
   MAGIC_TARGET("rdb", Rdb::header_magic),
   MAGIC_TARGET("swf", Swf::header_magic_deflate),
+  // "RIFF" <size> "WEBP": the size is filled in when the header is put in front (see LLVMFuzzerTestOneInput).
+  MAGIC_TARGET("webp", kWebpHeader),
   EXTENSION_TARGET("json", "fuzz.json"),
   EXTENSION_TARGET("html", "fuzz.html"),
   EXTENSION_TARGET("vcf", "fuzz.vcf"),
@@ -100,6 +107,13 @@ Options OptionsFor(const std::vector<uint8_t>& input) {
   options.fast = hash % 4 != 0;  // recompression is slow, so most inputs skip it
   options.keep_icc_profile = hash & 0x10;
   options.jpeg.keep_exif = hash & 0x20;
+  options.pdf.linearize = static_cast<Options::Pdf::Linearize>((hash >> 8) % 3);
+  options.pdf.process_embedded_files = hash & 0x40;
+  options.lossy_transparent = hash & 0x80;
+  // Lossy WebP searches the quality with a metric at each step, so it is the slowest path: one input in four of
+  // those that are not in fast mode.
+  constexpr double kWebpLossyTargets[] = { 0, 0, 0, 0, 0, 50, 70, 90 };
+  options.webp.lossy_target = kWebpLossyTargets[(hash >> 12) % 8];
   return options;
 }
 
@@ -135,9 +149,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   if (size > kMaxInputSize)
     return 0;
   std::vector<uint8_t> input;
-  if (target->magic_size && (size < target->magic_size || memcmp(data, target->magic, target->magic_size) != 0))
+  const bool webp = target->magic == kWebpHeader;
+  // WebP: "RIFF" and "WEBP" are checked, the size between them is left to the fuzzer.
+  const bool has_magic =
+      webp ? size >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0
+           : size >= target->magic_size && memcmp(data, target->magic, target->magic_size) == 0;
+  if (target->magic_size && !has_magic)
     input.assign(target->magic, target->magic + target->magic_size);
   input.insert(input.end(), data, data + size);
+  if (webp && !has_magic)
+    WriteLE32(&input[4], static_cast<uint32_t>(input.size() - 8));
   if (input.empty())
     return 0;  // buffer.data() would be null, and glibc declares memcpy's arguments nonnull
   SetOptions(OptionsFor(input));

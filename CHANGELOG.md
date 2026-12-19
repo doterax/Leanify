@@ -25,6 +25,11 @@
   transparent pixels may come out larger than with 0.5.0 unless it is given. `--png-lossless-transparent` is still
   accepted and wins over `--lossy-transparent`.
 
+## Other
+
++ Fuzz targets for PDF and WebP (`fuzz_pdf`, `fuzz_webp`); both formats report a failed check of their own result to
+  the fuzzer.
+
 # 0.5.1 (2026-12-19)
 
 + Fix: a small JPEG declaring huge dimensions (e.g. 65471 x 63679 in 1.2 KB) made Leanify allocate gigabytes of

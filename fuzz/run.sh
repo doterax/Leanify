@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Replays tests/input through every fuzz target, then fuzzes the given targets in parallel for SECONDS (fuzz/README.md).
-# Usage: fuzz/run.sh [SECONDS] [TARGET...]   (defaults: 60 seconds; zip png jpeg gz leanify)
+# Usage: fuzz/run.sh [SECONDS] [TARGET...]   (defaults: 60 seconds; pdf webp zip png jpeg gz leanify)
 # Build the targets first: make fuzz CC=clang CXX=clang++
 # Crash inputs are written to fuzz/artifacts/; the corpus grows in fuzz/corpus/<target>/.
 set -u
@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 seconds=${1:-60}
 shift || true
 targets=("$@")
-[ ${#targets[@]} -eq 0 ] && targets=(zip png jpeg gz leanify)
+[ ${#targets[@]} -eq 0 ] && targets=(pdf webp zip png jpeg gz leanify)
 
 build=fuzz/build/libfuzzer
 exe=""

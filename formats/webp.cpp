@@ -523,6 +523,7 @@ vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool sti
       Rgba check;
       if (!DecodeImage(nullptr, candidate, width, height, &check) || !SameImage(*decoded, check)) {
         LogError("WebP lossless re-encode failed verification, image kept unchanged.");
+        ReportVerificationFailure();
         return original;
       }
       result = { std::move(candidate) };
@@ -535,6 +536,7 @@ vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool sti
                        &check) ||
           !LossyMatches(*decoded, check)) {
         LogError("WebP lossy re-encode failed verification, image kept lossless.");
+        ReportVerificationFailure();
         return result;
       }
       *lossy = true;
@@ -563,6 +565,7 @@ vector<OutChunk> OptimizeImage(const Image& image, const Rgba* decoded, bool sti
   if (!DecodeImage(result.size() == 2 ? &result[0] : nullptr, result.back(), width, height, &check) ||
       !SameImage(*decoded, check)) {
     LogError("WebP alpha re-encode failed verification, image kept unchanged.");
+    ReportVerificationFailure();
     return original;
   }
   return result;
@@ -769,6 +772,7 @@ bool Rewrite(const uint8_t* data, size_t size, vector<uint8_t>* out) {
     if (!Decode(out->data(), out->size(), &result) ||
         !(lossy ? LossyMatches(original, result) : SameImage(original, result))) {
       LogError("WebP rewrite failed verification, file kept unchanged.");
+      ReportVerificationFailure();
       return false;
     }
   }

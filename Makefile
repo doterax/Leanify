@@ -68,10 +68,12 @@ ssimulacra2.o:  CFLAGS += -ffp-contract=off
 
 # libwebp includes its own headers as "src/..." and "sharpyuv/...". Static linking needs no symbol visibility
 # attribute (MinGW does not support it).
-$(LIBWEBP_OBJ) formats/webp.o: CPPFLAGS += -I./lib/libwebp -DWEBP_EXTERN=extern
+LIBWEBP_CPPFLAGS := -I./lib/libwebp -DWEBP_EXTERN=extern
+$(LIBWEBP_OBJ) formats/webp.o: CPPFLAGS += $(LIBWEBP_CPPFLAGS)
 # Clang targeting MSVC turns on libwebp's SSE4.1 and AVX2 code as MSVC does (chosen at run time from the CPU), but
 # compiles it only with the instruction set enabled, as libwebp's own build does.
 ifneq ($(findstring msvc,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+    LIBWEBP_SIMD := 1
 $(filter %_sse41.o,$(LIBWEBP_OBJ)): CFLAGS += -msse4.1
 $(filter %_avx2.o,$(LIBWEBP_OBJ)): CFLAGS += -mavx2
 endif
@@ -89,7 +91,7 @@ debug: leanify
 # that they never mix with the release build. Defaults: clang, libFuzzer, ASan + UBSan. FUZZ_ENGINE=replay links a
 # driver that only replays files (any compiler, e.g. gcc); OSS-Fuzz would set FUZZ_ENGINE to $(LIB_FUZZING_ENGINE)
 # and FUZZ_FLAGS to its own CXXFLAGS.
-FUZZ_FORMATS  := leanify png jpeg zip gz pe lua ico icns woff dwf gft rdb swf json html vcf mime
+FUZZ_FORMATS  := leanify pdf webp png jpeg zip gz pe lua ico icns woff dwf gft rdb swf json html vcf mime
 FUZZ_FLAGS    ?= -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
 FUZZ_ENGINE   ?= -fsanitize=fuzzer
 ifeq ($(FUZZ_ENGINE), replay)
@@ -109,7 +111,7 @@ else
     FUZZ_LDLIBS := -lpthread
 endif
 FUZZ_SRC_OBJ  := $(filter-out main.o,$(LEANIFY_OBJ)) $(LZMA_OBJ) $(MOZJPEG_OBJ) $(PUGIXML_OBJ) $(ZOPFLI_OBJ) \
-                 $(ZOPFLIPNG_OBJ)
+                 $(ZOPFLIPNG_OBJ) $(LIBWEBP_OBJ)
 FUZZ_C_OBJ    := $(addprefix $(FUZZ_DIR)/obj/,$(patsubst %.c,%.o,$(wildcard $(FUZZ_SRC_OBJ:.o=.c))))
 FUZZ_CC_OBJ   := $(addprefix $(FUZZ_DIR)/obj/,$(patsubst %.cc,%.o,$(wildcard $(FUZZ_SRC_OBJ:.o=.cc))))
 FUZZ_CXX_OBJ  := $(addprefix $(FUZZ_DIR)/obj/,$(patsubst %.cpp,%.o,$(wildcard $(FUZZ_SRC_OBJ:.o=.cpp)))) \
@@ -128,6 +130,14 @@ $(FUZZ_DIR)/obj/formats/pe.o: FUZZ_FLAGS += -fno-sanitize=alignment
 # which -fsanitize=function reports on every SWF it compresses. That is its design and works on every ABI; newer SDK
 # versions rewrote it. The check stays off for the LZMA objects only.
 $(filter $(FUZZ_DIR)/obj/lib/LZMA/%,$(FUZZ_C_OBJ)): FUZZ_FLAGS += -fno-sanitize=function
+
+# The same per-object flags as the release build (CPPFLAGS, so that a FUZZ_FLAGS given on the command line keeps them).
+$(addprefix $(FUZZ_DIR)/obj/,$(LIBWEBP_OBJ) formats/webp.o): CPPFLAGS += $(LIBWEBP_CPPFLAGS)
+$(FUZZ_DIR)/obj/ssimulacra2.o: CPPFLAGS += -ffp-contract=off
+ifdef LIBWEBP_SIMD
+$(addprefix $(FUZZ_DIR)/obj/,$(filter %_sse41.o,$(LIBWEBP_OBJ))): CPPFLAGS += -msse4.1
+$(addprefix $(FUZZ_DIR)/obj/,$(filter %_avx2.o,$(LIBWEBP_OBJ))): CPPFLAGS += -mavx2
+endif
 
 $(FUZZ_TARGETS): $(FUZZ_DIR)/fuzz_%$(FUZZ_EXE): $(FUZZ_DIR)/harness_%.o $(FUZZ_OBJ) $(FUZZ_MAIN)
 	$(CXX) $(FUZZ_FLAGS) $(FUZZ_LINK) $^ $(LDLIBS) $(FUZZ_LDLIBS) -o $@

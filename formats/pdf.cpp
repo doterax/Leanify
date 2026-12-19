@@ -971,6 +971,7 @@ bool Pdf::Rewrite(std::string* out) const {
               originals.size() - merged.size() + added, &reason) ||
       (linearize && !pdf::CheckLinearization(*out, &reason))) {
     LogError("PDF rewrite failed verification (", reason, "), file left unchanged.");
+    ReportVerificationFailure();
     return false;
   }
   return true;
