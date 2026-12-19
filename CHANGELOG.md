@@ -25,6 +25,11 @@
   transparent pixels may come out larger than with 0.5.0 unless it is given. `--png-lossless-transparent` is still
   accepted and wins over `--lossy-transparent`.
 
+## Fixes
+
++ Fix: a file starting with `MZ` whose PE header offset (`e_lfanew`) is near 4 GB crashed Leanify: the bounds check
+  wrapped around in 32-bit arithmetic. Found by the WebP fuzz seeds.
+
 ## Other
 
 + Fuzz targets for PDF and WebP (`fuzz_pdf`, `fuzz_webp`); both formats report a failed check of their own result to
