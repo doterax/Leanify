@@ -273,6 +273,8 @@ void InitDecompress(jpeg_decompress_struct* info, jpeg_error_mgr* err) {
   info->client_data = nullptr;
   info->err = jpeg_std_error(err);
   err->error_exit = mozjpeg_error_handler;
+  // Damaged data stops the decoder at the first warning, as in Jpeg::Leanify.
+  err->emit_message = mozjpeg_warning_handler;
   // Embedded JPEGs that can't be read are simply kept: no messages.
   err->output_message = SilentMessage;
   jpeg_create_decompress(info);
@@ -334,6 +336,11 @@ bool RecompressJpegKeepMarkers(const uint8_t* data, size_t size, bool allow_prog
       return false;
     }
   }
+  if (!ReserveCoefficientMemory(srcinfo)) {
+    VerbosePrint("Embedded JPEG image too large for the memory limit, kept.");
+    jpeg_destroy_decompress(&srcinfo);
+    return false;
+  }
   auto coef_arrays = jpeg_read_coefficients(&srcinfo);
 
   uint8_t* best = nullptr;
@@ -358,7 +365,8 @@ bool RecompressJpegKeepMarkers(const uint8_t* data, size_t size, bool allow_prog
   jpeg_destroy_decompress(&srcinfo);
 
   // A warning (e.g. truncated data, filled with zeros by the decoder) means other decoders may show something else
-  // than what the re-encoded, now well-formed, image would.
+  // than what the re-encoded, now well-formed, image would. The warning handler already stops at the first one; the
+  // count stays as a second check.
   const bool ok = !trailing && jsrcerr.num_warnings == 0 && best && best_size > 0 && best_size < size;
   if (ok)
     out->assign(best, best + best_size);
@@ -392,7 +400,17 @@ bool SameJpegContent(const uint8_t* a, size_t a_size, const uint8_t* b, size_t b
     same = mx->marker == my->marker && mx->data_length == my->data_length &&
            memcmp(mx->data, my->data, mx->data_length) == 0;
   same = same && !mx && !my;
+  for (int c = 0; same && c < x.num_components; c++)
+    same = x.comp_info[c].h_samp_factor == y.comp_info[c].h_samp_factor &&
+           x.comp_info[c].v_samp_factor == y.comp_info[c].v_samp_factor;
+  if (!same) {
+    jpeg_destroy_decompress(&x);
+    jpeg_destroy_decompress(&y);
+    return false;
+  }
 
+  // Not charged to the decompression budget again: a differing stream in the output is the re-encode of the input one
+  // (same dimensions and sampling, checked above), whose coefficients RecompressJpegKeepMarkers already charged.
   jvirt_barray_ptr* cx = jpeg_read_coefficients(&x);
   jvirt_barray_ptr* cy = jpeg_read_coefficients(&y);
   for (int c = 0; same && c < x.num_components; c++) {

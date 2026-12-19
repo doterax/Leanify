@@ -281,6 +281,25 @@ def main():
                                  cs + b" /BitsPerComponent 8 " + decode + b"/Filter /DCTDecode ")))
     write("pdf_jpeg.pdf", simple(objs))
 
+    # Damaged embedded JPEGs stay as they are (the rest of the file is still rewritten): a truncated one, which the
+    # decoder would fill with grey, and a small one with a valid header declaring 24000 x 24000 pixels, whose
+    # coefficients would take 1.7 GB of memory (over the 1 GiB minimum budget).
+    huge = bytearray(open(os.path.join(OUT, "plain.jpg"), "rb").read())
+    i = 2
+    while huge[i + 1] not in (0xC0, 0xC1, 0xC2):
+        i += 2 + struct.unpack(">H", huge[i + 2:i + 4])[0]
+    huge[i + 5:i + 9] = struct.pack(">HH", 24000, 24000)
+    for name, data in (("pdf_jpeg_truncated.pdf", open(os.path.join(OUT, "jpeg_truncated.jpg"), "rb").read()),
+                       ("pdf_jpeg_huge_dimensions.pdf", bytes(huge))):
+        w, h, n = jpeg_info(data)
+        objs = page_objects(b"q 100 0 0 100 50 600 cm /Im6 Do Q\n")
+        objs[2] = (3, b"<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 612 792 ] "
+                      b"/Resources << /XObject << /Im6 6 0 R >> >> /Contents 5 0 R >>")
+        cs = {1: b"/DeviceGray", 3: b"/DeviceRGB", 4: b"/DeviceCMYK"}[n]
+        objs.append((6, stream(data, b"/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace " % (w, h) +
+                               cs + b" /BitsPerComponent 8 /Filter /DCTDecode ")))
+        write(name, simple(objs))
+
     # Duplicate images: 6/7 are identical once their soft masks 8/9 (identical too) are merged; 10 is identical to 6
     # but a structure tree points at it (/OBJR), so it stays; the identical forms 11/12 stay separate.
     pixels = zlib.compress(bytes((x * 7) & 0xFF for x in range(32 * 32 * 3)), 9)
