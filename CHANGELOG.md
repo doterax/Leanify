@@ -1,3 +1,23 @@
+# 0.5.2 (unreleased)
+
+## New formats
+
++ WebP images, lossless: lossless images and animation frames are re-encoded at maximum effort with libwebp 1.6.0,
+  alpha planes of lossy images are re-encoded losslessly (and dropped when fully opaque), and EXIF, XMP, ICC profiles
+  and unknown chunks are removed unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`. Every re-encoded
+  image is decoded and compared with the original before it is used. Lossy image data is never touched. With
+  `--lossy-transparent`, the hidden colors of fully transparent pixels in lossless images may change, as for PNG.
++ WebP lossy mode, opt-in: `--webp-lossy <score>` re-encodes lossless still images as lossy at the lowest quality
+  that keeps the given SSIMULACRA 2 score (90 visually lossless, 70 high quality), when that is smaller. Alpha stays
+  lossless; lossy images and animations are never re-encoded. The metric is a deterministic port of libjxl's.
+
+## Behaviour changes
+
++ PNG: the hidden colors of fully transparent pixels are now kept by default, so every format is lossless unless a
+  lossy option is given. The new `--lossy-transparent` allows changing them, as the default did before; PNGs with
+  transparent pixels may come out larger than with 0.5.0 unless it is given. `--png-lossless-transparent` is still
+  accepted and wins over `--lossy-transparent`.
+
 # 0.5.1 (2026-12-19)
 
 + Fix: a small JPEG declaring huge dimensions (e.g. 65471 x 63679 in 1.2 KB) made Leanify allocate gigabytes of

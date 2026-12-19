@@ -136,7 +136,7 @@ size_t Png::Leanify(size_t size_leanified /*= 0*/) {
     // alone) would garble the rest of the animation. The lossy transparency pass also drops palette entries the
     // first frame does not use, so it is off for animations too.
     zopflipng_options.keep_colortype = animated;
-    zopflipng_options.lossy_transparent = GetOptions().png.lossy_transparent && !animated;
+    zopflipng_options.lossy_transparent = GetOptions().lossy_transparent && !animated;
     // see the switch above for information about these chunks
     zopflipng_options.keepchunks = { "acTL", "fcTL", "fdAT", "npTc" };
     // Chunks of these types that are still in the file were kept by the loop above.

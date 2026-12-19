@@ -8,7 +8,8 @@
 # Tests:
 #   1. Determinism: leanify produces identical output on two independent runs
 #   2. Correctness: output matches the pre-computed expected results in tests/output
-#   3. JSON lossy mode: tests/output_lossy after --json-lossy 1e-6
+#   3. Lossy modes: tests/output_lossy after --json-lossy 1e-6, tests/output_lossy_transparent after
+#      --lossy-transparent, tests/output_webp_lossy after --webp-lossy 90
 #   4. Fast mode sanity: -f never empties, grows or truncates a file
 #   5. Options: -o, --keep-mtime, --ext-include/--ext-exclude, metadata --keep-* / --png-keep
 #
@@ -205,15 +206,16 @@ else
 fi
 echo ""
 
-# --- Test 3: JSON lossy mode ---
-LOSSY_EXPECTED_DIR="$SCRIPT_DIR/output_lossy"
-
-if [ -d "$LOSSY_EXPECTED_DIR" ]; then
-    echo "=== Test: JSON Lossy Mode (--json-lossy 1e-6) ==="
-    LOSSY_TEMP="$TEMP_BASE/lossy"
+# --- Test 3: Lossy modes ---
+# Each file in the directory must match its tests/input counterpart after leanify with the given options.
+lossy_test() {  # lossy_test <expected dir> <name> <options...>
+    local LOSSY_EXPECTED_DIR="$1" name="$2"; shift 2
+    [ -d "$LOSSY_EXPECTED_DIR" ] || return 0
+    echo "=== Test: $name ($*) ==="
+    local LOSSY_TEMP="$TEMP_BASE/lossy_$(basename "$LOSSY_EXPECTED_DIR")"
     mkdir -p "$LOSSY_TEMP"
 
-    LOSSY_OK=true
+    local LOSSY_OK=true f fname src
     for f in "$LOSSY_EXPECTED_DIR"/*; do
         [ -f "$f" ] || continue
         fname="$(basename "$f")"
@@ -223,7 +225,7 @@ if [ -d "$LOSSY_EXPECTED_DIR" ]; then
             continue
         fi
         cp "$src" "$LOSSY_TEMP/$fname"
-        "$LEANIFY" --json-lossy 1e-6 "$(to_native "$LOSSY_TEMP/$fname")" >/dev/null 2>&1
+        "$LEANIFY" "$@" "$(to_native "$LOSSY_TEMP/$fname")" >/dev/null 2>&1
         if files_equal "$f" "$LOSSY_TEMP/$fname"; then
             echo "  OK:   $fname"
         else
@@ -235,13 +237,16 @@ if [ -d "$LOSSY_EXPECTED_DIR" ]; then
     done
 
     if $LOSSY_OK; then
-        echo "PASSED: JSON lossy mode test"
+        echo "PASSED: $name test"
     else
-        echo "FAILED: JSON lossy mode test"
+        echo "FAILED: $name test"
         FAILED=1
     fi
     echo ""
-fi
+}
+lossy_test "$SCRIPT_DIR/output_lossy" "JSON lossy mode" --json-lossy 1e-6
+lossy_test "$SCRIPT_DIR/output_lossy_transparent" "Lossy transparent mode" --lossy-transparent
+lossy_test "$SCRIPT_DIR/output_webp_lossy" "WebP lossy mode" --webp-lossy 90
 
 # --- Test 4: Fast mode sanity ---
 # Fast mode takes other code paths (no recompression). Its output is not pinned by golden files, but it must never
@@ -333,6 +338,13 @@ opt_check "--ext-include skips other files" files_equal "$INPUT_DIR/$SAMPLE" "$O
 "$LEANIFY" -q --ext-exclude .png,txt "$(to_native "$OPT_TEMP/ext_ex")" >/dev/null 2>&1 || true
 opt_check "--ext-exclude skips matching files" files_equal "$INPUT_DIR/$SAMPLE" "$OPT_TEMP/ext_ex/$SAMPLE"
 opt_check "--ext-exclude processes other files" files_equal "$EXPECTED_DIR/$JSON_SAMPLE" "$OPT_TEMP/ext_ex/$JSON_SAMPLE"
+
+# --png-lossless-transparent is still accepted (keeping the colors of transparent pixels is now the default).
+TRANSPARENT_SAMPLE=png_transparent_noise.png
+cp "$INPUT_DIR/$TRANSPARENT_SAMPLE" "$OPT_TEMP/$TRANSPARENT_SAMPLE"
+"$LEANIFY" -q --png-lossless-transparent "$(to_native "$OPT_TEMP/$TRANSPARENT_SAMPLE")" >/dev/null 2>&1 || true
+opt_check "--png-lossless-transparent gives the default result" \
+    files_equal "$EXPECTED_DIR/$TRANSPARENT_SAMPLE" "$OPT_TEMP/$TRANSPARENT_SAMPLE"
 
 # Metadata options keep exactly the selected metadata (the golden files above check that the default removes it all).
 contains() { LC_ALL=C grep -aq "$2" "$1"; }

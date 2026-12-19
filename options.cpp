@@ -24,12 +24,18 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
   // The field names and order are kept from earlier versions, so existing library entries stay valid.
   std::ostringstream tag;
   tag << "v=" VERSION_STR << ";ext=" << ext << ";i=" << iterations << ";d=" << max_depth << ";fast=" << fast
-      << ";png_lossy_transparent=" << png.lossy_transparent << ";keep_exif=" << jpeg.keep_exif
+      << ";png_lossy_transparent=" << lossy_transparent << ";keep_exif=" << jpeg.keep_exif
       << ";keep_icc=" << keep_icc_profile << ";jpeg_keep_all=" << jpeg.keep_all_metadata
       << ";jpeg_arithmetic=" << jpeg.force_arithmetic_coding << ";zip_deflate=" << zip.force_deflate
       << ";json_lossy=" << tolerance << ";keep_xmp=" << keep_xmp << ";keep_iptc=" << jpeg.keep_iptc
       << ";png_keep=";
   for (const auto& chunk : png.keep_chunks)
     tag << chunk << ',';
+  // Only when given, so that the tags of the lossless modes stay as they were.
+  if (webp.lossy_target > 0) {
+    char target[32];
+    snprintf(target, sizeof(target), "%.17g", webp.lossy_target);
+    tag << ";webp_lossy=" << target;
+  }
   return tag.str();
 }

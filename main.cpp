@@ -133,6 +133,8 @@ struct Request {
 // Parses the command line into |options| and |request|. Returns an exit code when the program should stop (help,
 // version, invalid arguments).
 std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Request* request) {
+  // Accepted for old command lines: keeping the colors of transparent pixels is now the default. It overrides
+  // --lossy-transparent.
   bool png_lossless_transparent = false;
 
 #ifdef _WIN32
@@ -180,10 +182,15 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                  "Use library to store and reuse already compressed files.\n"
                  "  Set * will automatically use temporary folder.");
 
-  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf).");
+  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf, WebP EXIF).");
   app.add_flag("--keep-icc", options->keep_icc_profile, "Do not remove ICC profile.");
-  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG).");
+  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG, WebP).");
   app.add_flag("--keep-iptc", options->jpeg.keep_iptc, "Do not remove IPTC metadata (JPEG APP13).");
+
+  app.add_flag("--lossy-transparent", options->lossy_transparent,
+               "Allow changing the hidden colors of fully transparent\n"
+               "  pixels (PNG, WebP lossless). Invisible, but it matters\n"
+               "  for textures that are filtered or premultiplied.");
 
   // JPEG options
   app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,
@@ -193,9 +200,8 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
 
   // PNG options
   app.add_flag("--png-lossless-transparent", png_lossless_transparent,
-               "Prohibit altering hidden colors of fully transparent pixels.\n"
-               "  By default their RGB values may change: invisible, but it\n"
-               "  matters for textures that are filtered or premultiplied.");
+               "Keep the hidden colors of fully transparent pixels.\n"
+               "  This is now the default; kept for old command lines.");
 
   app.add_option("--png-keep", options->png.keep_chunks,
                  "Do not remove these PNG chunks (comma-separated,\n"
@@ -210,6 +216,14 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
           return "PNG chunk types are 4 ASCII letters: " + name;
         return {};
       });
+
+  // WebP options
+  app.add_option("--webp-lossy", options->webp.lossy_target,
+                 "Re-encode lossless WebP still images as lossy when that\n"
+                 "  is smaller and keeps this SSIMULACRA2 score (0-100):\n"
+                 "  90 is visually lossless, 70 high quality. Alpha stays\n"
+                 "  lossless. Default: 0 (off).")
+      ->check(CLI::Range(0.0, 100.0));
 
   // ZIP options
   app.add_flag("--zip-deflate", options->zip.force_deflate,
@@ -243,7 +257,9 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   if (argc > 1)
     request->pause = false;
 
-  options->png.lossy_transparent = !png_lossless_transparent;
+  // The safe choice wins when both are given.
+  if (png_lossless_transparent)
+    options->lossy_transparent = false;
   // Sorted and unique, so that the cache tag does not depend on how the list was written.
   auto& chunks = options->png.keep_chunks;
   std::sort(chunks.begin(), chunks.end());
