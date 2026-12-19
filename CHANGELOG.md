@@ -1,4 +1,4 @@
-# 0.5.1 (unreleased)
+# 0.5.1 (2026-12-19)
 
 + Fix: a small JPEG declaring huge dimensions (e.g. 65471 x 63679 in 1.2 KB) made Leanify allocate gigabytes of
   memory. The decoded coefficients now count against the per-file decompression limit; larger images are left as
