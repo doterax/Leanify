@@ -60,8 +60,8 @@ A file is only rewritten when the result is smaller. See [Usage](#usage) for eve
   format validates its structure before it changes anything, decompression is limited per input file (zip bombs),
   and files that cannot be changed safely are left as they are (signed executables, JPEG with multi-picture data,
   XML with DTD entities, …).
-* **New formats:** [WebP](#webp-image-webp) images, [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and
-  [Apple icons](#apple-icon-image-icns).
+* **New formats:** [WebP](#webp-image-webp) images, [PDF](#pdf-document-pdf) documents, [JSON](#json-document-json),
+  [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
 * **New options:** `-o` to write to another file, `--keep-mtime`, `--ext-include` / `--ext-exclude`, keeping XMP,
   IPTC or any PNG chunk, lossy JSON numbers, and a library cache (`-l`).
 * **Fixed long-standing bugs**, several of them reported upstream: garbled animated PNGs, broken UPX executables, fast mode
@@ -220,6 +220,37 @@ then the headers stay as they are.
 
 Signed files (Authenticode), files with data appended after the last section (installers, self-extracting archives)
 and malformed files are left untouched.
+
+
+#### PDF document (.pdf)
+
+The file is rewritten as a single revision: old revisions of incrementally updated files, unreferenced objects and
+padding are dropped. Files that declare PDF 1.5 or later get their small objects packed into compressed object
+streams and a compressed cross-reference stream; older files (and PDF/A-1, which forbids them) keep a plain
+cross-reference table.
+
+Streams: `FlateDecode` data is recompressed with Zopfli, and streams without a filter are compressed when that is
+smaller (except XMP metadata, which stays readable). Images compressed with `FlateDecode` get the PNG predictor that
+compresses best. Embedded JPEG images (`DCTDecode`) are optimized losslessly like [JPEG] files, but every marker
+segment (metadata, ICC profile, the Adobe color transform) is kept. `LZWDecode` streams become `FlateDecode`, and
+`ASCIIHexDecode` and `ASCII85Decode` layers are removed. Identical images are stored once.
+
+Embedded files (attachments) are optimized like files of their own format (an attached PNG, ZIP, JSON, ...), and
+their `/Params /Size` and MD5 `/CheckSum` are updated to match; `--pdf-keep-embedded-files` leaves their content as it
+is (it is still recompressed).
+
+Numbers, strings, metadata (`/Info`, XMP), fonts and image pixels are kept exactly as they were, and so are object
+numbers except in linearized files. The result is read back and compared with the original before it is written:
+every object by value, every stream by its decoded data, JPEG images by their DCT coefficients.
+
+Linearized ("fast web view") files stay linearized: they are written again in page order with a new hint stream
+(ISO 32000-1 Annex F, checked against the file before it is written), renumbering the objects as linearization
+requires. `--pdf-linearize never` writes them without linearization, which is smaller; `--pdf-linearize always`
+linearizes every file. A linearized file whose pages inherit attributes from the page tree is left untouched, unless
+`--pdf-linearize never` is given (with `always`, such a file that wasn't linearized is written without it).
+
+Encrypted and digitally signed files, files with data after the final `%%EOF` and files whose structure is damaged
+(cross-reference offsets that don't match, wrong stream lengths) are left untouched.
 
 
 #### PNG image (.png, .apng)
@@ -384,6 +415,13 @@ Usage: leanify [options] paths
                                   lossless, 70 high quality. Alpha stays
                                   lossless. Default: 0 (off).
   --zip-deflate                 Try deflate even if not compressed originally.
+  --pdf-linearize <keep|never|always>
+                                PDF linearization (fast web view): keep (default)
+                                  keeps linearized files linearized, never writes
+                                  every file without it (smaller), always
+                                  linearizes every file.
+  --pdf-keep-embedded-files     Do not optimize files embedded in PDFs
+                                  (attachments).
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
                                   the relative error is within the tolerance.
@@ -454,6 +492,7 @@ metric is ported from [libjxl](https://github.com/libjxl/libjxl) (BSD-3-Clause).
 
 
 [APK]: #apk-file-apk
+[JPEG]: #jpeg-image-jpeg-jpg-jpe-jif-jfif-jfi-thm
 [JSON]: #json-document-json
 [PNG]: #png-image-png-apng
 [tar]: #tar-archive-tar

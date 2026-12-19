@@ -2,6 +2,13 @@
 
 ## New formats
 
++ PDF documents ([#18](https://github.com/JayXon/Leanify/issues/18)). Files are rewritten as one revision: Flate
+  streams recompressed by Zopfli, LZW streams converted to Flate, embedded JPEGs optimized losslessly, image
+  predictors tuned, ASCII filters removed, duplicate images merged and, for PDF 1.5+, small objects packed into object
+  streams. Attachments are optimized too, with their size and MD5 checksum updated (new option
+  `--pdf-keep-embedded-files` turns this off). The result is re-read and compared with the original before it is
+  written. Linearized (fast web view) files are linearized again; new option `--pdf-linearize never|always` writes
+  every file without or with linearization. Encrypted, signed and damaged files are left untouched.
 + WebP images, lossless: lossless images and animation frames are re-encoded at maximum effort with libwebp 1.6.0,
   alpha planes of lossy images are re-encoded losslessly (and dropped when fully opaque), and EXIF, XMP, ICC profiles
   and unknown chunks are removed unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`. Every re-encoded

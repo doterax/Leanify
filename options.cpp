@@ -31,6 +31,7 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
       << ";png_keep=";
   for (const auto& chunk : png.keep_chunks)
     tag << chunk << ',';
+  tag << ";pdf_linearize=" << static_cast<int>(pdf.linearize) << ";pdf_embedded=" << pdf.process_embedded_files;
   // Only when given, so that the tags of the lossless modes stay as they were.
   if (webp.lossy_target > 0) {
     char target[32];

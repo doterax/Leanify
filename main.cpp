@@ -136,6 +136,8 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   // Accepted for old command lines: keeping the colors of transparent pixels is now the default. It overrides
   // --lossy-transparent.
   bool png_lossless_transparent = false;
+  std::string pdf_linearize = "keep";
+  bool pdf_keep_embedded_files = false;
 
 #ifdef _WIN32
   request->pause = !getenv("PROMPT");
@@ -229,6 +231,17 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   app.add_flag("--zip-deflate", options->zip.force_deflate,
                "Try deflate even if not compressed originally.");
 
+  // PDF options
+  app.add_option("--pdf-linearize", pdf_linearize,
+                 "PDF linearization (fast web view): keep (default)\n"
+                 "  keeps linearized files linearized, never writes\n"
+                 "  every file without it (smaller), always\n"
+                 "  linearizes every file.")
+      ->check(CLI::IsMember({ "keep", "never", "always" }));
+  app.add_flag("--pdf-keep-embedded-files", pdf_keep_embedded_files,
+               "Do not optimize files embedded in PDFs\n"
+               "  (attachments).");
+
   // JSON options
   app.add_option("--json-lossy", options->json_lossy_tolerance,
                  "Enable lossy JSON number optimisation with given relative tolerance.\n"
@@ -260,6 +273,10 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   // The safe choice wins when both are given.
   if (png_lossless_transparent)
     options->lossy_transparent = false;
+  options->pdf.linearize = pdf_linearize == "never"    ? Options::Pdf::Linearize::kNever
+                           : pdf_linearize == "always" ? Options::Pdf::Linearize::kAlways
+                                                       : Options::Pdf::Linearize::kKeep;
+  options->pdf.process_embedded_files = !pdf_keep_embedded_files;
   // Sorted and unique, so that the cache tag does not depend on how the list was written.
   auto& chunks = options->png.keep_chunks;
   std::sort(chunks.begin(), chunks.end());

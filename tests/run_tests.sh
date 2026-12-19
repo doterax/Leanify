@@ -369,6 +369,10 @@ meta_check "--keep-exif" jpeg_metadata.jpg "Exif" -- "Photoshop" "a comment"
 meta_check "--keep-xmp" jpeg_metadata.jpg "xap/1.0" -- "Exif" "Photoshop" "a comment"
 meta_check "--keep-iptc" jpeg_metadata.jpg "Photoshop" -- "Exif" "xap/1.0" "a comment"
 meta_check "--jpeg-keep-all" jpeg_metadata.jpg "Exif" "xap/1.0" "Photoshop" "a comment"
+# The golden files cover the defaults: linearized PDFs stay linearized, embedded files are optimized.
+meta_check "--pdf-linearize never" pdf_linearized.pdf "/Catalog" -- "/Linearized" "Hello, Leanify"
+meta_check "--pdf-linearize always" pdf_uncompressed.pdf "/Linearized" "/Catalog"
+meta_check "--pdf-keep-embedded-files" pdf_embedded.pdf '{ "a" : 1 ,' -- '{"a":1'
 
 if $OPT_OK; then
     echo "PASSED: Output options test"
