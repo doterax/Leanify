@@ -436,8 +436,11 @@ bool Lexer::ReadObject(Object* out, int depth) {
 
 namespace {
 
+// A regular token must not touch the one before it. A trailing '/' is the empty name (a '/' inside a name is
+// escaped), which a regular character would extend just the same.
 void BeginToken(uint8_t first, std::string* out) {
-  if (IsRegular(first) && !out->empty() && IsRegular(static_cast<uint8_t>(out->back())))
+  if (IsRegular(first) && !out->empty() &&
+      (IsRegular(static_cast<uint8_t>(out->back())) || out->back() == '/'))
     *out += ' ';
 }
 
