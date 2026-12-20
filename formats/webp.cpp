@@ -693,6 +693,16 @@ bool Rewrite(const uint8_t* data, size_t size, vector<uint8_t>* out) {
     }
     if (extended && (original.width != canvas_width || original.height != canvas_height))
       return false;
+    // libwebp's lossless decoder reads on past the end of its chunk, into the padding and whatever follows: a
+    // bitstream cut short takes its last pixels from bytes that any rewrite changes. The image must decode the same
+    // from its own chunks alone.
+    const OutChunk alph = image.alph ? Copy(*image.alph) : OutChunk{};
+    Rgba alone;
+    if (!DecodeImage(image.alph ? &alph : nullptr, Copy(*image.bitstream), original.width, original.height, &alone) ||
+        !(alone == original)) {
+      VerbosePrint("WebP image data runs past its chunk, skip.");
+      return false;
+    }
   }
 
   // Build the chunks after VP8X.
