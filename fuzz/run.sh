@@ -45,10 +45,13 @@ done
 
 # One fuzzing session per target, all at once.
 fuzz_one() {
-  local target=$1 corpus=fuzz/corpus/$1 dict=()
+  local target=$1 corpus=fuzz/corpus/$1 dict=() timeout=60
   mkdir -p "$corpus"
   [ -f "fuzz/$target.dict" ] && dict=(-dict="fuzz/$target.dict")
-  "$build/fuzz_$target$exe" "$corpus" tests/input "${dict[@]}" -max_len=65536 -timeout=60 -rss_limit_mb=4096 \
+  # The lossy WebP and JPEG quality searches encode and score an image many times: a small image that takes 2 s in a
+  # release build takes over a minute under ASan + UBSan. Slow, not hung: those targets get more time per input.
+  case $target in webp|jpeg|leanify) timeout=180 ;; esac
+  "$build/fuzz_$target$exe" "$corpus" tests/input "${dict[@]}" -max_len=65536 -timeout=$timeout -rss_limit_mb=4096 \
     -max_total_time="$seconds" -print_final_stats=1 -artifact_prefix="fuzz/artifacts/$target-" \
     > "fuzz/artifacts/$target.log" 2>&1
 }
