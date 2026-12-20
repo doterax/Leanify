@@ -25,6 +25,14 @@ namespace {
 // shared buffer would make one thread longjmp into another thread's stack.
 thread_local jmp_buf setjmp_buffer;
 
+// setjmp restores only registers. A libjpeg object that is set up after setjmp and destroyed after the longjmp must
+// be one the compiler can't track, or it may assume the object still holds what it held at setjmp: clang with LTO
+// deleted Jpeg::Leanify's whole error path that way. Publishing the object's address before setjmp makes it escape.
+thread_local void* volatile escaped_object;
+void Escape(void* object) {
+  escaped_object = object;
+}
+
 bool StartsWith(const jpeg_saved_marker_ptr marker, const char* prefix, size_t prefix_size) {
   return marker->data_length >= prefix_size && memcmp(marker->data, prefix, prefix_size) == 0;
 }
@@ -229,6 +237,7 @@ bool ReadLossyInfo(const uint8_t* data, size_t size, LossyInfo* out) {
   jpeg_decompress_struct info;
   jpeg_error_mgr err;
   memset(&info, 0, sizeof(info));
+  Escape(&info);
   if (setjmp(setjmp_buffer)) {
     jpeg_destroy_decompress(&info);
     return false;
@@ -260,6 +269,7 @@ bool DecodeRgba(const uint8_t* data, size_t size, int width, int height, uint8_t
   jpeg_decompress_struct info;
   jpeg_error_mgr err;
   memset(&info, 0, sizeof(info));
+  Escape(&info);
   if (setjmp(setjmp_buffer)) {
     jpeg_destroy_decompress(&info);
     return false;
@@ -300,6 +310,7 @@ bool EncodeJpegli(const uint8_t* pixels, const LossyInfo& info, int quality, uin
   jpeg_compress_struct cinfo;
   jpeg_error_mgr err;
   memset(&cinfo, 0, sizeof(cinfo));
+  Escape(&cinfo);
   if (setjmp(setjmp_buffer)) {
     jpegli_destroy_compress(&cinfo);
     return false;
@@ -344,6 +355,8 @@ bool Repack(const uint8_t* original, size_t original_size, const std::vector<uin
   jpeg_error_mgr src_err, coef_err;
   memset(&src, 0, sizeof(src));
   memset(&coef, 0, sizeof(coef));
+  Escape(&src);
+  Escape(&coef);
   if (setjmp(setjmp_buffer)) {
     jpeg_destroy_decompress(&src);
     jpeg_destroy_decompress(&coef);
@@ -467,6 +480,7 @@ size_t Jpeg::Leanify(size_t size_leanified /*= 0*/) {
   jsrcerr.error_exit = mozjpeg_error_handler;
   jsrcerr.emit_message = mozjpeg_warning_handler;
 
+  Escape(&srcinfo);
   if (setjmp(setjmp_buffer)) {
     jpeg_destroy_decompress(&srcinfo);
 
