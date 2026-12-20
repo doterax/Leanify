@@ -38,5 +38,10 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
     snprintf(target, sizeof(target), "%.17g", webp.lossy_target);
     tag << ";webp_lossy=" << target;
   }
+  if (jpeg.lossy_target > 0) {
+    char target[32];
+    snprintf(target, sizeof(target), "%.17g", jpeg.lossy_target);
+    tag << ";jpeg_lossy=" << target;
+  }
   return tag.str();
 }

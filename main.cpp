@@ -199,6 +199,12 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                "Do not remove any metadata or comments in JPEG.");
   app.add_flag("--jpeg-arithmetic", options->jpeg.force_arithmetic_coding,
                "Use arithmetic coding for JPEG.");
+  app.add_option("--jpeg-lossy", options->jpeg.lossy_target,
+                 "Re-encode JPEG images with jpegli when that is smaller\n"
+                 "  and keeps this SSIMULACRA2 score (0-100) against the\n"
+                 "  input: 90 is visually lossless, 70 high quality. Each\n"
+                 "  run loses quality again. Default: 0 (off).")
+      ->check(CLI::Range(0.0, 100.0));
 
   // PNG options
   app.add_flag("--png-lossless-transparent", png_lossless_transparent,

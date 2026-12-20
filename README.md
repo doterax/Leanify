@@ -185,6 +185,16 @@ Optimize with `mozjpeg`.
 Files with multi-picture data (`MPF`: MPO, Ultra HDR), data after the end of the image (e.g. motion photos), or
 damaged data (truncated or corrupt) are left untouched.
 
+**Lossy mode** (`--jpeg-lossy <score>`, off by default): the image is decoded and re-encoded with
+[jpegli](https://github.com/google/jpegli) at the lowest quality whose [SSIMULACRA 2](https://github.com/cloudinary/ssimulacra2)
+score against the input, as decoded, still reaches `<score>`, when that is smaller than the lossless result. 90 is
+visually lossless, 70 high quality. The chroma subsampling of the input is kept, and metadata follows the same rules
+as above. Grayscale and color (YCbCr) images are re-encoded; CMYK, YCCK and RGB JPEGs, images smaller than 8×8, and the
+files left untouched above stay lossless, and fast mode (`-f`) does not re-encode. The final file is decoded and scored again before it is used. The output is
+the same on every platform (jpegli is built without run-time CPU dispatch). **The score is taken against the input,
+not the original photo: every run of Leanify with `--jpeg-lossy` may lose quality again**, so use it once, on the
+originals. Embedded JPEGs in other files (PDF) stay lossless.
+
 
 #### Lua object file (.lua, .luac)
 
@@ -404,6 +414,11 @@ Usage: leanify [options] paths
                                   that are filtered or premultiplied.
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
+  --jpeg-lossy <score>          Re-encode JPEG images with jpegli when that is
+                                  smaller and keeps this SSIMULACRA2 score
+                                  (0-100) against the input: 90 is visually
+                                  lossless, 70 high quality. Each run loses
+                                  quality again. Default: 0 (off).
   --png-lossless-transparent    Keep the hidden colors of fully transparent
                                   pixels. This is now the default; kept for
                                   old command lines.
@@ -487,7 +502,9 @@ Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built 
 [mozjpeg](https://github.com/mozilla/mozjpeg), [libwebp](https://chromium.googlesource.com/webm/libwebp), [LZMA SDK](https://www.7-zip.org/sdk.html),
 [pugixml](https://pugixml.org/), [nlohmann/json](https://github.com/nlohmann/json),
 [CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow). The SSIMULACRA 2
-metric is ported from [libjxl](https://github.com/libjxl/libjxl) (BSD-3-Clause).
+metric is ported from [libjxl](https://github.com/libjxl/libjxl) (BSD-3-Clause). Lossy JPEG uses
+[jpegli](https://github.com/google/jpegli) (BSD-3-Clause, commit `c7d342c`) with
+[Highway](https://github.com/google/highway) 1.3.0 (Apache-2.0 or BSD-3-Clause).
 
 
 
