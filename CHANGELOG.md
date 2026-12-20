@@ -1,5 +1,12 @@
 # 0.5.2 (unreleased)
 
+**Upgrading from 0.5.1**
+
++ PNG now keeps the colors of fully transparent pixels by default (see Behaviour changes below), so PNGs with
+  transparent pixels may come out larger than before. Add `--lossy-transparent` for the old behaviour. Every format is
+  now lossless unless a lossy option (`--lossy-transparent`, `--webp-lossy`, `--jpeg-lossy`, `--json-lossy`) is given.
++ Library caches (`-l`) made by older versions are not reused: the version is part of every cache entry.
+
 ## New formats
 
 + PDF documents ([#18](https://github.com/JayXon/Leanify/issues/18)). Files are rewritten as one revision: Flate
