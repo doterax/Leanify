@@ -68,8 +68,8 @@ uint64_t VerificationFailureCount() {
   return verification_failures;
 }
 
-DecompressBudgetScope::DecompressBudgetScope(size_t file_size) : saved_budget_(decompress_budget) {
-  decompress_budget = std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
+DecompressBudgetScope::DecompressBudgetScope(size_t file_size, uint64_t times) : saved_budget_(decompress_budget) {
+  decompress_budget = times * std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
 }
 
 DecompressBudgetScope::~DecompressBudgetScope() {

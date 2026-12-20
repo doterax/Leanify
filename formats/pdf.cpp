@@ -966,6 +966,9 @@ bool Pdf::Rewrite(std::string* out) const {
   if (out->size() >= size_)
     return false;
 
+  // The check decodes every changed stream again, of the input and of the output: it has a budget of its own, or a
+  // large file that used up its budget while being optimized would fail it.
+  DecompressBudgetScope check_budget(size_, 2);
   std::string reason;
   if (!Verify(*out, reader.version(), reader.trailer(), originals, moved, replaced,
               originals.size() - merged.size() + added, &reason) ||
