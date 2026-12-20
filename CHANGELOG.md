@@ -1,4 +1,4 @@
-# 0.5.2 (unreleased)
+# 0.5.2 (2026-12-20)
 
 **Upgrading from 0.5.1**
 
