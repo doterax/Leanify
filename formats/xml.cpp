@@ -1,5 +1,6 @@
 #include "xml.h"
 
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -57,6 +58,24 @@ bool HasUnresolvedEntities(pugi::xml_node node) {
       return true;
   }
   return false;
+}
+
+bool IsUtf16(pugi::xml_encoding encoding) {
+  return encoding == pugi::encoding_utf16_le || encoding == pugi::encoding_utf16_be;
+}
+
+// The encoding named in the XML declaration, in lower case; empty if there is none.
+string DeclaredEncoding(const pugi::xml_document& doc) {
+  string encoding;
+  for (pugi::xml_node child : doc.children()) {
+    if (child.type() == pugi::node_declaration) {
+      encoding = child.attribute("encoding").value();
+      break;
+    }
+  }
+  for (char& c : encoding)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  return encoding;
 }
 
 }  // namespace
@@ -409,12 +428,27 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
   } else if (doc_.child("svg")) {
     VerbosePrint("SVG detected.");
 
+    // pugixml decodes UTF-16, UTF-32 and ISO-8859-1 (encoding_ says which); any other declared encoding is kept as
+    // bytes and must stay declared.
+    const string declared = DeclaredEncoding(doc_);
+    const bool decoded = encoding_ != pugi::encoding_utf8;
+    if (GetOptions().svg.skip_non_utf8 && (decoded || !(declared.empty() || declared == "utf-8"))) {
+      VerbosePrint("SVG is not in UTF-8, skip.");
+      return Format::Leanify(size_leanified);
+    }
+    if (decoded && GetOptions().svg.force_utf8)
+      encoding_ = pugi::encoding_utf8;
+    // The declaration can go when the output needs none: UTF-8, or UTF-16, which is written with a BOM.
+    const bool drop_declaration =
+        encoding_ == pugi::encoding_utf8 ? decoded || declared.empty() || declared == "utf-8"
+                                         : IsUtf16(encoding_) && (declared.empty() || declared == "utf-16");
+
     // remove XML declaration and doctype
     for (pugi::xml_node child = doc_.first_child(), next; child; child = next) {
       next = child.next_sibling();
 
       // A doctype with an internal subset ("[...]") may declare default attribute values; keep it.
-      if (child.type() == pugi::node_declaration ||
+      if ((child.type() == pugi::node_declaration && drop_declaration) ||
           (child.type() == pugi::node_doctype && strchr(child.value(), '[') == nullptr))
         doc_.remove_child(child);
     }
@@ -499,7 +533,10 @@ size_t Xml::Leanify(size_t size_leanified /*= 0*/) {
 
   // print leanified XML to memory
   xml_vector_writer writer;
-  doc_.save(writer, nullptr, pugi::format_raw | pugi::format_no_declaration, encoding_);
+  // UTF-16 and UTF-32 need their BOM: without it (and with no declaration) a reader assumes UTF-8.
+  const bool bom = IsUtf16(encoding_) || encoding_ == pugi::encoding_utf32_le || encoding_ == pugi::encoding_utf32_be;
+  doc_.save(writer, nullptr, pugi::format_raw | pugi::format_no_declaration | (bom ? pugi::format_write_bom : 0),
+            encoding_);
   fp_ -= size_leanified;
   if (writer.buf.size() < size_) {
     size_ = writer.buf.size();

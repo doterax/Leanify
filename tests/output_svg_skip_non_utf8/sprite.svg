@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><symbol id="s"><path fill="#000" d="M0 0h10v10z"/></symbol><g id="g1"><circle fill="#000" r="5"/></g><use xlink:href="#s" fill="red"/><use xlink:href="#g1" fill="blue"/><rect width="1" height="1"/></svg>

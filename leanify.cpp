@@ -23,12 +23,14 @@
 #include "formats/json.h"
 #include "formats/lua.h"
 #include "formats/mime.h"
+#include "formats/pdf.h"
 #include "formats/pe.h"
 #include "formats/png.h"
 #include "formats/rdb.h"
 #include "formats/swf.h"
 #include "formats/tar.h"
 #include "formats/vcf.h"
+#include "formats/webp.h"
 #include "formats/woff.h"
 #include "formats/xml.h"
 #include "formats/zip.h"
@@ -66,8 +68,8 @@ uint64_t VerificationFailureCount() {
   return verification_failures;
 }
 
-DecompressBudgetScope::DecompressBudgetScope(size_t file_size) : saved_budget_(decompress_budget) {
-  decompress_budget = std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
+DecompressBudgetScope::DecompressBudgetScope(size_t file_size, uint64_t times) : saved_budget_(decompress_budget) {
+  decompress_budget = times * std::max(kMinDecompressBudget, kDecompressBudgetFactor * file_size);
 }
 
 DecompressBudgetScope::~DecompressBudgetScope() {
@@ -159,6 +161,7 @@ const MagicRule kMagicRules[] = {
   MAGIC_RULE("Lua", Lua::header_magic, Lua),
   MAGIC_RULE("ZIP", Zip::header_magic, Zip),
   MAGIC_RULE("PE", Pe::header_magic, Pe),
+  MAGIC_RULE("PDF", Pdf::header_magic, Pdf),
   MAGIC_RULE("GZ", Gz::header_magic, Gz),
   MAGIC_RULE("ICO", Ico::header_magic, Ico),
   MAGIC_RULE("ICNS", Icns::header_magic, Icns),
@@ -214,6 +217,11 @@ std::unique_ptr<Format> GetType(void* file_pointer, size_t file_size, const stri
       VerbosePrint(rule.name, " detected.");
       return rule.make(file_pointer, file_size, depth);
     }
+  }
+
+  if (Webp::IsWebp(file_pointer, file_size)) {
+    VerbosePrint("WebP detected.");
+    return std::make_unique<Webp>(file_pointer, file_size, depth);
   }
 
   // Formats without magic are probed last, cheapest first.

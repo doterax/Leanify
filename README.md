@@ -44,8 +44,8 @@ A file is only rewritten when the result is smaller. See [Usage](#usage) for eve
 
 ## Features
 
-* Lossless: images look exactly the same, documents and archives keep their content (lossy JSON numbers and
-  changing the hidden colour of fully transparent PNG pixels can be turned off or on, see [Usage](#usage)).
+* Lossless: images look exactly the same, documents and archives keep their content. Lossy modes are opt-in only
+  (lossy JSON numbers, changing the hidden colour of fully transparent pixels, see [Usage](#usage)).
 * Recursive: files inside containers are optimized too (e.g. a [PNG] inside an [APK] inside a [ZIP]).
 * A wide variety of [file formats](#file-formats), recognized by their content, not by their name.
 * One executable with no external dependencies, for Windows, macOS and Linux on x64 and ARM64.
@@ -60,7 +60,8 @@ A file is only rewritten when the result is smaller. See [Usage](#usage) for eve
   format validates its structure before it changes anything, decompression is limited per input file (zip bombs),
   and files that cannot be changed safely are left as they are (signed executables, JPEG with multi-picture data,
   XML with DTD entities, …).
-* **New formats:** [JSON](#json-document-json), [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
+* **New formats:** [WebP](#webp-image-webp) images, [PDF](#pdf-document-pdf) documents, [JSON](#json-document-json),
+  [WOFF](#woff-font-woff) fonts and [Apple icons](#apple-icon-image-icns).
 * **New options:** `-o` to write to another file, `--keep-mtime`, `--ext-include` / `--ext-exclude`, keeping XMP,
   IPTC or any PNG chunk, lossy JSON numbers, and a library cache (`-l`).
 * **Fixed long-standing bugs**, several of them reported upstream: garbled animated PNGs, broken UPX executables, fast mode
@@ -184,6 +185,16 @@ Optimize with `mozjpeg`.
 Files with multi-picture data (`MPF`: MPO, Ultra HDR), data after the end of the image (e.g. motion photos), or
 damaged data (truncated or corrupt) are left untouched.
 
+**Lossy mode** (`--jpeg-lossy <score>`, off by default): the image is decoded and re-encoded with
+[jpegli](https://github.com/google/jpegli) at the lowest quality whose [SSIMULACRA 2](https://github.com/cloudinary/ssimulacra2)
+score against the input, as decoded, still reaches `<score>`, when that is smaller than the lossless result. 90 is
+visually lossless, 70 high quality. The chroma subsampling of the input is kept, and metadata follows the same rules
+as above. Grayscale and color (YCbCr) images are re-encoded; CMYK, YCCK and RGB JPEGs, images smaller than 8×8, and the
+files left untouched above stay lossless, and fast mode (`-f`) does not re-encode. The final file is decoded and scored again before it is used. The output is
+the same on every platform (jpegli is built without run-time CPU dispatch). **The score is taken against the input,
+not the original photo: every run of Leanify with `--jpeg-lossy` may lose quality again**, so use it once, on the
+originals. Embedded JPEGs in other files (PDF) stay lossless.
+
 
 #### Lua object file (.lua, .luac)
 
@@ -221,6 +232,37 @@ Signed files (Authenticode), files with data appended after the last section (in
 and malformed files are left untouched.
 
 
+#### PDF document (.pdf)
+
+The file is rewritten as a single revision: old revisions of incrementally updated files, unreferenced objects and
+padding are dropped. Files that declare PDF 1.5 or later get their small objects packed into compressed object
+streams and a compressed cross-reference stream; older files (and PDF/A-1, which forbids them) keep a plain
+cross-reference table.
+
+Streams: `FlateDecode` data is recompressed with Zopfli, and streams without a filter are compressed when that is
+smaller (except XMP metadata, which stays readable). Images compressed with `FlateDecode` get the PNG predictor that
+compresses best. Embedded JPEG images (`DCTDecode`) are optimized losslessly like [JPEG] files, but every marker
+segment (metadata, ICC profile, the Adobe color transform) is kept. `LZWDecode` streams become `FlateDecode`, and
+`ASCIIHexDecode` and `ASCII85Decode` layers are removed. Identical images are stored once.
+
+Embedded files (attachments) are optimized like files of their own format (an attached PNG, ZIP, JSON, ...), and
+their `/Params /Size` and MD5 `/CheckSum` are updated to match; `--pdf-keep-embedded-files` leaves their content as it
+is (it is still recompressed).
+
+Numbers, strings, metadata (`/Info`, XMP), fonts and image pixels are kept exactly as they were, and so are object
+numbers except in linearized files. The result is read back and compared with the original before it is written:
+every object by value, every stream by its decoded data, JPEG images by their DCT coefficients.
+
+Linearized ("fast web view") files stay linearized: they are written again in page order with a new hint stream
+(ISO 32000-1 Annex F, checked against the file before it is written), renumbering the objects as linearization
+requires. `--pdf-linearize never` writes them without linearization, which is smaller; `--pdf-linearize always`
+linearizes every file. A linearized file whose pages inherit attributes from the page tree is left untouched, unless
+`--pdf-linearize never` is given (with `always`, such a file that wasn't linearized is written without it).
+
+Encrypted and digitally signed files, files with data after the final `%%EOF` and files whose structure is damaged
+(cross-reference offsets that don't match, wrong stream lengths) are left untouched.
+
+
 #### PNG image (.png, .apng)
 
 Remove all ancillary chunks except for:
@@ -236,8 +278,8 @@ Optimize with `ZopfliPNG`.
 In animated PNGs only the default image is recompressed, and its colour type, bit depth and palette are kept, because
 the other frames are stored in them.
 
-By default the RGB values of fully transparent pixels may be changed to compress better. This is invisible, but matters
-for textures that are filtered, mipmapped or premultiplied; use `--png-lossless-transparent` to keep them.
+The RGB values of fully transparent pixels are kept, because they matter for textures that are filtered, mipmapped or
+premultiplied. With `--lossy-transparent` they may be changed to compress better, which is invisible otherwise.
 
 
 #### RDB archive (.rdb)
@@ -268,9 +310,41 @@ Remove empty attributes.
 
 Remove empty text element and container element.
 
+The XML declaration is removed when the file needs none (UTF-8, or UTF-16 with its byte order mark). Files in other
+encodings keep their declaration, and UTF-16/UTF-32 files keep their byte order mark. `--svg-force-utf8` converts
+UTF-16, UTF-32 and ISO-8859-1 files to UTF-8 (about half the size for UTF-16); `--svg-skip-non-utf8` leaves every
+file that is not in UTF-8 unchanged.
+
 #### tar archive (.tar)
 
 Leanify all files inside.
+
+
+#### WebP image (.webp)
+
+Lossless: every pixel stays exactly the same, including the hidden colors of fully transparent pixels. With
+`--lossy-transparent`, those colors may change in lossless images (`VP8L`), which often saves a lot.
+
+Re-encode lossless images (`VP8L`), also the frames of animations, at maximum effort with
+[libwebp](https://chromium.googlesource.com/webm/libwebp).
+
+Re-encode the alpha plane of lossy images (`ALPH`) losslessly, trying every prediction filter; drop it when the image
+is fully opaque. Lossy image data (`VP8`) is never re-encoded.
+
+Remove `EXIF`, `XMP` and ICC profiles unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`, and unknown chunks.
+A still image that no longer needs the extended format (`VP8X`) is written in the simple one.
+
+Every re-encoded image is decoded and compared with the original before it is used. Fast mode (`-f`) only removes
+metadata.
+
+**Lossy mode** (`--webp-lossy <score>`, off by default): lossless still images (`VP8L`) may be re-encoded as lossy
+(`VP8`) at the lowest quality whose [SSIMULACRA 2](https://github.com/cloudinary/ssimulacra2) score still reaches
+`<score>`, when that is smaller than the lossless result. 90 is visually lossless, 70 high quality. The alpha plane
+stays lossless; for images with transparency the score is the worse of the two over a dark and a bright background,
+as libjxl's `ssimulacra2` tool computes it, and the hidden colors of fully transparent pixels may change. Images that
+are already lossy are never re-encoded, so running Leanify again loses nothing more. Animations and images smaller
+than 8×8 stay lossless. The final file is decoded and scored again before it is used. Leanify's own port of the
+metric gives the same score on every platform.
 
 
 #### WOFF font (.woff)
@@ -334,20 +408,44 @@ Usage: leanify [options] paths
                                   inside archives are not filtered.
   --ext-exclude <list>          Skip files with these extensions
                                   (comma-separated, e.g. xml,jar).
-  --keep-exif                   Do not remove Exif (JPEG APP1, PNG eXIf).
+  --keep-exif                   Do not remove Exif (JPEG APP1, PNG eXIf, WebP
+                                  EXIF).
   --keep-icc                    Do not remove ICC profile.
-  --keep-xmp                    Do not remove XMP metadata (JPEG, PNG).
+  --keep-xmp                    Do not remove XMP metadata (JPEG, PNG, WebP).
   --keep-iptc                   Do not remove IPTC metadata (JPEG APP13).
+  --lossy-transparent           Allow changing the hidden colors of fully
+                                  transparent pixels (PNG, WebP lossless).
+                                  Invisible, but it matters for textures
+                                  that are filtered or premultiplied.
   --jpeg-keep-all               Do not remove any metadata or comments in JPEG.
   --jpeg-arithmetic             Use arithmetic coding for JPEG.
-  --png-lossless-transparent    Prohibit altering hidden colors of fully
-                                  transparent pixels. By default their RGB
-                                  values may change: invisible, but it
-                                  matters for textures that are filtered or
-                                  premultiplied.
+  --jpeg-lossy <score>          Re-encode JPEG images with jpegli when that is
+                                  smaller and keeps this SSIMULACRA2 score
+                                  (0-100) against the input: 90 is visually
+                                  lossless, 70 high quality. Each run loses
+                                  quality again. Default: 0 (off).
+  --png-lossless-transparent    Keep the hidden colors of fully transparent
+                                  pixels. This is now the default; kept for
+                                  old command lines.
   --png-keep <list>             Do not remove these PNG chunks
                                   (comma-separated, e.g. pHYs,tEXt).
+  --webp-lossy <score>          Re-encode lossless WebP still images as lossy
+                                  when that is smaller and keeps this
+                                  SSIMULACRA2 score (0-100): 90 is visually
+                                  lossless, 70 high quality. Alpha stays
+                                  lossless. Default: 0 (off).
   --zip-deflate                 Try deflate even if not compressed originally.
+  --pdf-linearize <keep|never|always>
+                                PDF linearization (fast web view): keep (default)
+                                  keeps linearized files linearized, never writes
+                                  every file without it (smaller), always
+                                  linearizes every file.
+  --pdf-keep-embedded-files     Do not optimize files embedded in PDFs
+                                  (attachments).
+  --svg-force-utf8              Convert SVG files in UTF-16, UTF-32 or
+                                  ISO-8859-1 to UTF-8 (smaller). By default
+                                  they keep their encoding.
+  --svg-skip-non-utf8           Leave SVG files that are not in UTF-8 unchanged.
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
                                   the relative error is within the tolerance.
@@ -410,13 +508,17 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Leanify was created by [JayXon](https://github.com/JayXon/Leanify). It is built on
 [Zopfli and ZopfliPNG](https://github.com/google/zopfli), [LodePNG](https://github.com/lvandeve/lodepng),
-[mozjpeg](https://github.com/mozilla/mozjpeg), [LZMA SDK](https://www.7-zip.org/sdk.html),
+[mozjpeg](https://github.com/mozilla/mozjpeg), [libwebp](https://chromium.googlesource.com/webm/libwebp), [LZMA SDK](https://www.7-zip.org/sdk.html),
 [pugixml](https://pugixml.org/), [nlohmann/json](https://github.com/nlohmann/json),
-[CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow).
+[CLI11](https://github.com/CLIUtils/CLI11) and [Taskflow](https://github.com/taskflow/taskflow). The SSIMULACRA 2
+metric is ported from [libjxl](https://github.com/libjxl/libjxl) (BSD-3-Clause). Lossy JPEG uses
+[jpegli](https://github.com/google/jpegli) (BSD-3-Clause, commit `c7d342c`) with
+[Highway](https://github.com/google/highway) 1.3.0 (Apache-2.0 or BSD-3-Clause).
 
 
 
 [APK]: #apk-file-apk
+[JPEG]: #jpeg-image-jpeg-jpg-jpe-jif-jfif-jfi-thm
 [JSON]: #json-document-json
 [PNG]: #png-image-png-apng
 [tar]: #tar-archive-tar

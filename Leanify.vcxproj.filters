@@ -34,6 +34,15 @@
     <Filter Include="Source Files\lib\zopflipng">
       <UniqueIdentifier>{f1b9091a-b86f-4412-9cbe-9fd2c017db97}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\lib\libwebp">
+      <UniqueIdentifier>{7b425996-387d-5e16-8561-0853745dc8c8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\lib\jpegli">
+      <UniqueIdentifier>{ee227bf1-0b08-5925-aa41-bdc34182ae11}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\lib\highway">
+      <UniqueIdentifier>{d360c6c1-59d0-5d2a-a69a-c64c114966ee}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\lib\zopflipng\lodepng">
       <UniqueIdentifier>{d8af6712-5337-48d5-ad50-b247491708e5}</UniqueIdentifier>
     </Filter>
@@ -51,10 +60,16 @@
     <ClCompile Include="formats\lua.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="formats\md5.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
     <ClCompile Include="formats\png.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
     <ClCompile Include="formats\rdb.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
+    <ClCompile Include="formats\webp.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
     <ClCompile Include="formats\woff.cpp">
@@ -73,6 +88,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="options.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ssimulacra2.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="lib\zopflipng\zopflipng_lib.cc">
@@ -204,6 +222,120 @@
     <ClCompile Include="lib\mozjpeg\jsimd_none.c">
       <Filter>Source Files\lib\mozjpeg</Filter>
     </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdapistd.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdmaster.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdmainct.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdpostct.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jddctmgr.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jidctint.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdsample.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdcolor.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\adaptive_quantization.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\bit_writer.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\bitstream.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\color_quantize.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\color_transform.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\common.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\decode.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\decode_marker.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\decode_scan.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\destination_manager.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\downsample.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\encode.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\encode_finish.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\encode_streaming.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\entropy_coding.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\error.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\huffman.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\idct.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\input.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\memory_manager.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\quant.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\render.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\simd.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\source_manager.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\upsample.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\abort.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\aligned_allocator.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\per_target.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\print.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\targets.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
     <ClCompile Include="lib\mozjpeg\jmemnobs.c">
       <Filter>Source Files\lib\mozjpeg</Filter>
     </ClCompile>
@@ -231,6 +363,21 @@
     <ClCompile Include="formats\tar.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
+    <ClCompile Include="formats\pdf.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
+    <ClCompile Include="formats\pdf_linearize.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
+    <ClCompile Include="formats\pdf_object.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
+    <ClCompile Include="formats\pdf_reader.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
+    <ClCompile Include="formats\pdf_writer.cpp">
+      <Filter>Source Files\formats</Filter>
+    </ClCompile>
     <ClCompile Include="formats\pe.cpp">
       <Filter>Source Files\formats</Filter>
     </ClCompile>
@@ -248,6 +395,363 @@
     </ClCompile>
     <ClCompile Include="formats\data_uri.cpp">
       <Filter>Source Files\formats</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_cpu.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_csp.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_dsp.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_gamma.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\sharpyuv\sharpyuv_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\alpha_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\buffer_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\frame_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\idec_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\io_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\quant_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\tree_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\vp8_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\vp8l_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dec\webp_dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\alpha_processing_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cost.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cost_mips32.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cost_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cost_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cost_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\cpu.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_clip_tables.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_mips32.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\dec_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc_mips32.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\enc_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\filters.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\filters_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\filters_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\filters_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\filters_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_avx2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_avx2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_mips32.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_enc_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\lossless_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_mips32.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\rescaler_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\ssim.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\ssim_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_msa.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\upsampling_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_mips32.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_mips_dsp_r2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_neon.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_sse2.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\dsp\yuv_sse41.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\alpha_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\analysis_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\backward_references_cost_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\backward_references_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\config_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\cost_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\filter_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\frame_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\histogram_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\iterator_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\near_lossless_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\picture_csp_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\picture_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\picture_psnr_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\picture_rescale_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\picture_tools_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\predictor_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\quant_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\syntax_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\token_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\tree_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\vp8l_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\enc\webp_enc.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\bit_reader_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\bit_writer_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\color_cache_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\filters_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\huffman_encode_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\huffman_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\palette.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\quant_levels_dec_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\quant_levels_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\random_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\rescaler_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\thread_utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\libwebp\src\utils\utils.c">
+      <Filter>Source Files\lib\libwebp</Filter>
     </ClCompile>
     <ClCompile Include="lib\pugixml\pugixml.cpp">
       <Filter>Source Files\lib</Filter>
@@ -284,6 +788,9 @@
     <ClInclude Include="options.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ssimulacra2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="formats\format.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
@@ -305,6 +812,9 @@
     <ClInclude Include="formats\rdb.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
+    <ClInclude Include="formats\webp.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
     <ClInclude Include="formats\woff.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
@@ -312,6 +822,9 @@
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\lua.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\md5.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\gz.h">
@@ -333,6 +846,21 @@
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\tar.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\pdf.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\pdf_linearize.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\pdf_object.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\pdf_reader.h">
+      <Filter>Header Files\formats</Filter>
+    </ClInclude>
+    <ClInclude Include="formats\pdf_writer.h">
       <Filter>Header Files\formats</Filter>
     </ClInclude>
     <ClInclude Include="formats\pe.h">

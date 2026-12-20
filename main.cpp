@@ -133,7 +133,11 @@ struct Request {
 // Parses the command line into |options| and |request|. Returns an exit code when the program should stop (help,
 // version, invalid arguments).
 std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Request* request) {
+  // Accepted for old command lines: keeping the colors of transparent pixels is now the default. It overrides
+  // --lossy-transparent.
   bool png_lossless_transparent = false;
+  std::string pdf_linearize = "keep";
+  bool pdf_keep_embedded_files = false;
 
 #ifdef _WIN32
   request->pause = !getenv("PROMPT");
@@ -180,22 +184,32 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                  "Use library to store and reuse already compressed files.\n"
                  "  Set * will automatically use temporary folder.");
 
-  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf).");
+  app.add_flag("--keep-exif", options->jpeg.keep_exif, "Do not remove Exif (JPEG APP1, PNG eXIf, WebP EXIF).");
   app.add_flag("--keep-icc", options->keep_icc_profile, "Do not remove ICC profile.");
-  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG).");
+  app.add_flag("--keep-xmp", options->keep_xmp, "Do not remove XMP metadata (JPEG, PNG, WebP).");
   app.add_flag("--keep-iptc", options->jpeg.keep_iptc, "Do not remove IPTC metadata (JPEG APP13).");
+
+  app.add_flag("--lossy-transparent", options->lossy_transparent,
+               "Allow changing the hidden colors of fully transparent\n"
+               "  pixels (PNG, WebP lossless). Invisible, but it matters\n"
+               "  for textures that are filtered or premultiplied.");
 
   // JPEG options
   app.add_flag("--jpeg-keep-all", options->jpeg.keep_all_metadata,
                "Do not remove any metadata or comments in JPEG.");
   app.add_flag("--jpeg-arithmetic", options->jpeg.force_arithmetic_coding,
                "Use arithmetic coding for JPEG.");
+  app.add_option("--jpeg-lossy", options->jpeg.lossy_target,
+                 "Re-encode JPEG images with jpegli when that is smaller\n"
+                 "  and keeps this SSIMULACRA2 score (0-100) against the\n"
+                 "  input: 90 is visually lossless, 70 high quality. Each\n"
+                 "  run loses quality again. Default: 0 (off).")
+      ->check(CLI::Range(0.0, 100.0));
 
   // PNG options
   app.add_flag("--png-lossless-transparent", png_lossless_transparent,
-               "Prohibit altering hidden colors of fully transparent pixels.\n"
-               "  By default their RGB values may change: invisible, but it\n"
-               "  matters for textures that are filtered or premultiplied.");
+               "Keep the hidden colors of fully transparent pixels.\n"
+               "  This is now the default; kept for old command lines.");
 
   app.add_option("--png-keep", options->png.keep_chunks,
                  "Do not remove these PNG chunks (comma-separated,\n"
@@ -211,9 +225,36 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
         return {};
       });
 
+  // WebP options
+  app.add_option("--webp-lossy", options->webp.lossy_target,
+                 "Re-encode lossless WebP still images as lossy when that\n"
+                 "  is smaller and keeps this SSIMULACRA2 score (0-100):\n"
+                 "  90 is visually lossless, 70 high quality. Alpha stays\n"
+                 "  lossless. Default: 0 (off).")
+      ->check(CLI::Range(0.0, 100.0));
+
   // ZIP options
   app.add_flag("--zip-deflate", options->zip.force_deflate,
                "Try deflate even if not compressed originally.");
+
+  // PDF options
+  app.add_option("--pdf-linearize", pdf_linearize,
+                 "PDF linearization (fast web view): keep (default)\n"
+                 "  keeps linearized files linearized, never writes\n"
+                 "  every file without it (smaller), always\n"
+                 "  linearizes every file.")
+      ->check(CLI::IsMember({ "keep", "never", "always" }));
+  app.add_flag("--pdf-keep-embedded-files", pdf_keep_embedded_files,
+               "Do not optimize files embedded in PDFs\n"
+               "  (attachments).");
+
+  // SVG options
+  auto* svg_force_utf8 = app.add_flag("--svg-force-utf8", options->svg.force_utf8,
+                                      "Convert SVG files in UTF-16, UTF-32 or\n"
+                                      "  ISO-8859-1 to UTF-8 (smaller). By default\n"
+                                      "  they keep their encoding.");
+  app.add_flag("--svg-skip-non-utf8", options->svg.skip_non_utf8, "Leave SVG files that are not in UTF-8 unchanged.")
+      ->excludes(svg_force_utf8);
 
   // JSON options
   app.add_option("--json-lossy", options->json_lossy_tolerance,
@@ -243,7 +284,13 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
   if (argc > 1)
     request->pause = false;
 
-  options->png.lossy_transparent = !png_lossless_transparent;
+  // The safe choice wins when both are given.
+  if (png_lossless_transparent)
+    options->lossy_transparent = false;
+  options->pdf.linearize = pdf_linearize == "never"    ? Options::Pdf::Linearize::kNever
+                           : pdf_linearize == "always" ? Options::Pdf::Linearize::kAlways
+                                                       : Options::Pdf::Linearize::kKeep;
+  options->pdf.process_embedded_files = !pdf_keep_embedded_files;
   // Sorted and unique, so that the cache tag does not depend on how the list was written.
   auto& chunks = options->png.keep_chunks;
   std::sort(chunks.begin(), chunks.end());

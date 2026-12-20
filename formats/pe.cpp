@@ -35,17 +35,23 @@ size_t Pe::Leanify(size_t size_leanified /*= 0*/) {
     return Format::Leanify(size_leanified);
   }
 
-  uint32_t pe_header_offset = ReadLE32(fp_ + 0x3C);
+  // Checked before any sum with it: in 32-bit arithmetic, e_lfanew = 0xFFFFFFFF plus the header sizes wraps around
+  // to a small number.
+  const uint32_t pe_header_offset = ReadLE32(fp_ + 0x3C);
+  if (pe_header_offset > size_ ||
+      size_ - pe_header_offset < 4 + sizeof(ImageFileHeader) + sizeof(ImageOptionalHeader)) {
+    LogError("Not a valid PE file.");
+    return Format::Leanify(size_leanified);
+  }
   l.image_file_header = reinterpret_cast<ImageFileHeader*>(fp_ + pe_header_offset + 4);
   l.optional_header =
       reinterpret_cast<ImageOptionalHeader*>((char*)l.image_file_header + sizeof(ImageFileHeader));
-  size_t total_header_size = pe_header_offset + 4 + sizeof(ImageFileHeader);
+  size_t total_header_size = static_cast<size_t>(pe_header_offset) + 4 + sizeof(ImageFileHeader);
   size_t min_header_size = total_header_size + sizeof(ImageOptionalHeader);
 
-  // check ImageFileHeader is not out of file range
   // check PE signature: PE00
   // check Section Table is not out of file range
-  if (min_header_size > size_ || ReadLE32(fp_ + pe_header_offset) != 0x00004550 ||
+  if (ReadLE32(fp_ + pe_header_offset) != 0x00004550 ||
       (total_header_size += l.image_file_header->SizeOfOptionalHeader +
                             sizeof(ImageSectionHeader) * l.image_file_header->NumberOfSections) > size_ ||
       (l.optional_header->Magic != 0x10B && l.optional_header->Magic != 0x20B) || l.optional_header->FileAlignment == 0 ||

@@ -1,3 +1,60 @@
+# 0.5.2 (2026-12-20)
+
+**Upgrading from 0.5.1**
+
++ PNG now keeps the colors of fully transparent pixels by default (see Behaviour changes below), so PNGs with
+  transparent pixels may come out larger than before. Add `--lossy-transparent` for the old behaviour. Every format is
+  now lossless unless a lossy option (`--lossy-transparent`, `--webp-lossy`, `--jpeg-lossy`, `--json-lossy`) is given.
++ Library caches (`-l`) made by older versions are not reused: the version is part of every cache entry.
+
+## New formats
+
++ PDF documents ([#18](https://github.com/JayXon/Leanify/issues/18)). Files are rewritten as one revision: Flate
+  streams recompressed by Zopfli, LZW streams converted to Flate, embedded JPEGs optimized losslessly, image
+  predictors tuned, ASCII filters removed, duplicate images merged and, for PDF 1.5+, small objects packed into object
+  streams. Attachments are optimized too, with their size and MD5 checksum updated (new option
+  `--pdf-keep-embedded-files` turns this off). The result is re-read and compared with the original before it is
+  written. Linearized (fast web view) files are linearized again; new option `--pdf-linearize never|always` writes
+  every file without or with linearization. Encrypted, signed and damaged files are left untouched.
++ WebP images, lossless: lossless images and animation frames are re-encoded at maximum effort with libwebp 1.6.0,
+  alpha planes of lossy images are re-encoded losslessly (and dropped when fully opaque), and EXIF, XMP, ICC profiles
+  and unknown chunks are removed unless kept with `--keep-exif`, `--keep-xmp` or `--keep-icc`. Every re-encoded
+  image is decoded and compared with the original before it is used. Lossy image data is never touched. With
+  `--lossy-transparent`, the hidden colors of fully transparent pixels in lossless images may change, as for PNG.
++ WebP lossy mode, opt-in: `--webp-lossy <score>` re-encodes lossless still images as lossy at the lowest quality
+  that keeps the given SSIMULACRA 2 score (90 visually lossless, 70 high quality), when that is smaller. Alpha stays
+  lossless; lossy images and animations are never re-encoded. The metric is a deterministic port of libjxl's.
++ JPEG lossy mode, opt-in: `--jpeg-lossy <score>` re-encodes YCbCr and grayscale JPEGs with jpegli at the lowest
+  quality that keeps the given SSIMULACRA 2 score against the input (90 visually lossless, 70 high quality), when
+  that is smaller; metadata follows the usual `--keep-*` rules. The score is taken against the input, so each run
+  can lose quality again. jpegli and Highway are built for one portable target, so the output is the same on every
+  platform.
+
+## Behaviour changes
+
++ PNG: the hidden colors of fully transparent pixels are now kept by default, so every format is lossless unless a
+  lossy option is given. The new `--lossy-transparent` allows changing them, as the default did before; PNGs with
+  transparent pixels may come out larger than with 0.5.1 unless it is given. `--png-lossless-transparent` is still
+  accepted and wins over `--lossy-transparent`.
+
+## New options
+
++ `--svg-force-utf8` converts SVG files in UTF-16, UTF-32 or ISO-8859-1 to UTF-8; `--svg-skip-non-utf8` leaves SVG
+  files that are not in UTF-8 unchanged.
+
+## Fixes
+
++ Fix: SVG and XML files in UTF-16 or UTF-32 lost their byte order mark, and SVG files lost the XML declaration even
+  when it named an encoding other than UTF-8, so readers took the result for UTF-8 and misread it. The byte order
+  mark is now kept, and so is a declaration that is still needed.
++ Fix: a file starting with `MZ` whose PE header offset (`e_lfanew`) is near 4 GB crashed Leanify: the bounds check
+  wrapped around in 32-bit arithmetic. Found by the WebP fuzz seeds.
+
+## Other
+
++ Fuzz targets for PDF and WebP (`fuzz_pdf`, `fuzz_webp`); both formats report a failed check of their own result to
+  the fuzzer.
+
 # 0.5.1 (2026-12-19)
 
 + Fix: a small JPEG declaring huge dimensions (e.g. 65471 x 63679 in 1.2 KB) made Leanify allocate gigabytes of

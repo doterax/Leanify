@@ -23,6 +23,9 @@ struct Options {
   bool keep_icc_profile = false;
   // Keep XMP metadata (JPEG APP1 XMP segments, PNG iTXt chunk "XML:com.adobe.xmp").
   bool keep_xmp = false;
+  // Allow changing the hidden RGB values of fully transparent pixels (PNG, WebP lossless). Invisible, but it matters
+  // for textures that are filtered, mipmapped or premultiplied, so it is off by default.
+  bool lossy_transparent = false;
 
   struct Jpeg {
     // Keep Exif: JPEG APP1 segments (Exif and XMP alike), PNG eXIf chunk.
@@ -31,19 +34,40 @@ struct Options {
     bool keep_iptc = false;
     bool keep_all_metadata = false;
     bool force_arithmetic_coding = false;
+    // Lossy JPEG: the SSIMULACRA2 score (0..100] that a JPEG re-encoded with jpegli must keep against the input as it
+    // is decoded. 0 = off.
+    double lossy_target = 0.0;
   } jpeg;
 
   struct Png {
-    // Allow altering hidden colors of fully transparent pixels.
-    bool lossy_transparent = true;
     // Ancillary chunk types to keep besides the ones always kept (e.g. "pHYs", "tEXt"), sorted, without duplicates.
     std::vector<std::string> keep_chunks;
   } png;
+
+  struct Webp {
+    // Lossy WebP: the SSIMULACRA2 score (0..100] that lossless still images re-encoded as lossy must reach. 0 = off.
+    double lossy_target = 0.0;
+  } webp;
 
   struct Zip {
     // Try deflate even for entries that were stored uncompressed.
     bool force_deflate = false;
   } zip;
+
+  struct Pdf {
+    // Linearized ("fast web view") output. kKeep: linearized input stays linearized. kNever: never linearized.
+    // kAlways: every rewritten file is linearized (one that can't be is rewritten without, unless it was linearized).
+    enum class Linearize { kKeep, kNever, kAlways } linearize = Linearize::kKeep;
+    // Run embedded files (attachments) through Leanify, updating their /Params /Size and /CheckSum.
+    bool process_embedded_files = true;
+  } pdf;
+
+  struct Svg {
+    // Convert SVG files in UTF-16, UTF-32 or ISO-8859-1 to UTF-8 (by default they keep their encoding).
+    bool force_utf8 = false;
+    // Leave SVG files that are not in UTF-8 unchanged.
+    bool skip_non_utf8 = false;
+  } svg;
 
   // JSON lossy optimisation tolerance (relative). 0 = lossless: comments and whitespace only. > 0 = numbers are also
   // shortened within this relative tolerance.

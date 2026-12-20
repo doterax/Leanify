@@ -39,9 +39,11 @@ bool ReserveDecompressBudget(uint64_t size);
 
 // Gives the calling thread the decompression budget for one top-level file of |file_size| bytes, for as long as the
 // scope lives (the previous budget is restored afterwards). Whoever calls LeanifyFile for a whole file creates one.
+// |times| multiplies it: a format that checks its result decodes again what it already decoded within the file's
+// budget, once for the input and once for the output, and gives that check a budget of its own, twice as large.
 class DecompressBudgetScope {
  public:
-  explicit DecompressBudgetScope(size_t file_size);
+  explicit DecompressBudgetScope(size_t file_size, uint64_t times = 1);
   ~DecompressBudgetScope();
   DecompressBudgetScope(const DecompressBudgetScope&) = delete;
   DecompressBudgetScope& operator=(const DecompressBudgetScope&) = delete;

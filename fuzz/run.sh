@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Replays tests/input through every fuzz target, then fuzzes the given targets in parallel for SECONDS (fuzz/README.md).
-# Usage: fuzz/run.sh [SECONDS] [TARGET...]   (defaults: 60 seconds; zip png jpeg gz leanify)
+# Usage: fuzz/run.sh [SECONDS] [TARGET...]   (defaults: 60 seconds; pdf webp zip png jpeg gz leanify)
 # Build the targets first: make fuzz CC=clang CXX=clang++
 # Crash inputs are written to fuzz/artifacts/; the corpus grows in fuzz/corpus/<target>/.
 set -u
@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 seconds=${1:-60}
 shift || true
 targets=("$@")
-[ ${#targets[@]} -eq 0 ] && targets=(zip png jpeg gz leanify)
+[ ${#targets[@]} -eq 0 ] && targets=(pdf webp zip png jpeg gz leanify)
 
 build=fuzz/build/libfuzzer
 exe=""
@@ -45,10 +45,13 @@ done
 
 # One fuzzing session per target, all at once.
 fuzz_one() {
-  local target=$1 corpus=fuzz/corpus/$1 dict=()
+  local target=$1 corpus=fuzz/corpus/$1 dict=() timeout=60
   mkdir -p "$corpus"
   [ -f "fuzz/$target.dict" ] && dict=(-dict="fuzz/$target.dict")
-  "$build/fuzz_$target$exe" "$corpus" tests/input "${dict[@]}" -max_len=65536 -timeout=60 -rss_limit_mb=4096 \
+  # The lossy WebP and JPEG quality searches encode and score an image many times: a small image that takes 2 s in a
+  # release build takes over a minute under ASan + UBSan. Slow, not hung: those targets get more time per input.
+  case $target in webp|jpeg|leanify) timeout=180 ;; esac
+  "$build/fuzz_$target$exe" "$corpus" tests/input "${dict[@]}" -max_len=65536 -timeout=$timeout -rss_limit_mb=4096 \
     -max_total_time="$seconds" -print_final_stats=1 -artifact_prefix="fuzz/artifacts/$target-" \
     > "fuzz/artifacts/$target.log" 2>&1
 }
