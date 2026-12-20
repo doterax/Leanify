@@ -34,7 +34,7 @@
 
 + PNG: the hidden colors of fully transparent pixels are now kept by default, so every format is lossless unless a
   lossy option is given. The new `--lossy-transparent` allows changing them, as the default did before; PNGs with
-  transparent pixels may come out larger than with 0.5.0 unless it is given. `--png-lossless-transparent` is still
+  transparent pixels may come out larger than with 0.5.1 unless it is given. `--png-lossless-transparent` is still
   accepted and wins over `--lossy-transparent`.
 
 ## New options
