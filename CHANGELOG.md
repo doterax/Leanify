@@ -37,8 +37,16 @@
   transparent pixels may come out larger than with 0.5.0 unless it is given. `--png-lossless-transparent` is still
   accepted and wins over `--lossy-transparent`.
 
+## New options
+
++ `--svg-force-utf8` converts SVG files in UTF-16, UTF-32 or ISO-8859-1 to UTF-8; `--svg-skip-non-utf8` leaves SVG
+  files that are not in UTF-8 unchanged.
+
 ## Fixes
 
++ Fix: SVG and XML files in UTF-16 or UTF-32 lost their byte order mark, and SVG files lost the XML declaration even
+  when it named an encoding other than UTF-8, so readers took the result for UTF-8 and misread it. The byte order
+  mark is now kept, and so is a declaration that is still needed.
 + Fix: a file starting with `MZ` whose PE header offset (`e_lfanew`) is near 4 GB crashed Leanify: the bounds check
   wrapped around in 32-bit arithmetic. Found by the WebP fuzz seeds.
 

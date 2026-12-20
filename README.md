@@ -310,6 +310,11 @@ Remove empty attributes.
 
 Remove empty text element and container element.
 
+The XML declaration is removed when the file needs none (UTF-8, or UTF-16 with its byte order mark). Files in other
+encodings keep their declaration, and UTF-16/UTF-32 files keep their byte order mark. `--svg-force-utf8` converts
+UTF-16, UTF-32 and ISO-8859-1 files to UTF-8 (about half the size for UTF-16); `--svg-skip-non-utf8` leaves every
+file that is not in UTF-8 unchanged.
+
 #### tar archive (.tar)
 
 Leanify all files inside.
@@ -437,6 +442,10 @@ Usage: leanify [options] paths
                                   linearizes every file.
   --pdf-keep-embedded-files     Do not optimize files embedded in PDFs
                                   (attachments).
+  --svg-force-utf8              Convert SVG files in UTF-16, UTF-32 or
+                                  ISO-8859-1 to UTF-8 (smaller). By default
+                                  they keep their encoding.
+  --svg-skip-non-utf8           Leave SVG files that are not in UTF-8 unchanged.
   --json-lossy <tolerance>      Enable lossy JSON number optimisation with given
                                   relative tolerance. Numbers are shortened when
                                   the relative error is within the tolerance.

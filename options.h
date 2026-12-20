@@ -62,6 +62,13 @@ struct Options {
     bool process_embedded_files = true;
   } pdf;
 
+  struct Svg {
+    // Convert SVG files in UTF-16, UTF-32 or ISO-8859-1 to UTF-8 (by default they keep their encoding).
+    bool force_utf8 = false;
+    // Leave SVG files that are not in UTF-8 unchanged.
+    bool skip_non_utf8 = false;
+  } svg;
+
   // JSON lossy optimisation tolerance (relative). 0 = lossless: comments and whitespace only. > 0 = numbers are also
   // shortened within this relative tolerance.
   double json_lossy_tolerance = 0.0;

@@ -249,6 +249,8 @@ lossy_test "$SCRIPT_DIR/output_lossy_transparent" "Lossy transparent mode" --los
 lossy_test "$SCRIPT_DIR/output_webp_lossy" "WebP lossy mode" --webp-lossy 90
 lossy_test "$SCRIPT_DIR/output_jpeg_lossy" "JPEG lossy mode" --jpeg-lossy 90
 lossy_test "$SCRIPT_DIR/output_jpeg_lossy_keep" "JPEG lossy mode with metadata" --jpeg-lossy 90 --keep-exif --keep-icc
+lossy_test "$SCRIPT_DIR/output_svg_utf8" "SVG converted to UTF-8" --svg-force-utf8
+lossy_test "$SCRIPT_DIR/output_svg_skip_non_utf8" "SVG not in UTF-8 left unchanged" --svg-skip-non-utf8
 
 # --- Test 4: Fast mode sanity ---
 # Fast mode takes other code paths (no recompression). Its output is not pinned by golden files, but it must never

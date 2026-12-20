@@ -43,5 +43,9 @@ std::string Options::CacheTag(const std::filesystem::path& file_path) const {
     snprintf(target, sizeof(target), "%.17g", jpeg.lossy_target);
     tag << ";jpeg_lossy=" << target;
   }
+  if (svg.force_utf8)
+    tag << ";svg_utf8=1";
+  if (svg.skip_non_utf8)
+    tag << ";svg_skip_non_utf8=1";
   return tag.str();
 }

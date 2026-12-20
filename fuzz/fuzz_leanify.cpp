@@ -116,6 +116,9 @@ Options OptionsFor(const std::vector<uint8_t>& input) {
   options.webp.lossy_target = kWebpLossyTargets[(hash >> 12) % 8];
   // Lossy JPEG likewise (jpegli encodes and a metric at each step of the search).
   options.jpeg.lossy_target = kWebpLossyTargets[(hash >> 15) % 8];
+  // The SVG encoding options exclude each other.
+  options.svg.force_utf8 = (hash >> 18) % 3 == 1;
+  options.svg.skip_non_utf8 = (hash >> 18) % 3 == 2;
   return options;
 }
 

@@ -248,6 +248,14 @@ std::optional<int> ParseCommandLine(int argc, char** argv, Options* options, Req
                "Do not optimize files embedded in PDFs\n"
                "  (attachments).");
 
+  // SVG options
+  auto* svg_force_utf8 = app.add_flag("--svg-force-utf8", options->svg.force_utf8,
+                                      "Convert SVG files in UTF-16, UTF-32 or\n"
+                                      "  ISO-8859-1 to UTF-8 (smaller). By default\n"
+                                      "  they keep their encoding.");
+  app.add_flag("--svg-skip-non-utf8", options->svg.skip_non_utf8, "Leave SVG files that are not in UTF-8 unchanged.")
+      ->excludes(svg_force_utf8);
+
   // JSON options
   app.add_option("--json-lossy", options->json_lossy_tolerance,
                  "Enable lossy JSON number optimisation with given relative tolerance.\n"
