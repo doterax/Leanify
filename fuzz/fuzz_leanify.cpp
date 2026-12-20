@@ -158,7 +158,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   // WebP: "RIFF" and "WEBP" are checked, the size between them is left to the fuzzer.
   const bool has_magic =
       webp ? size >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0
-           : size >= target->magic_size && memcmp(data, target->magic, target->magic_size) == 0;
+           : target->magic_size == 0 ||  // no magic: the empty input has a null |data|, which memcmp must not get
+                 (size >= target->magic_size && memcmp(data, target->magic, target->magic_size) == 0);
   if (target->magic_size && !has_magic)
     input.assign(target->magic, target->magic + target->magic_size);
   input.insert(input.end(), data, data + size);
