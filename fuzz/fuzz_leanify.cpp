@@ -114,6 +114,8 @@ Options OptionsFor(const std::vector<uint8_t>& input) {
   // those that are not in fast mode.
   constexpr double kWebpLossyTargets[] = { 0, 0, 0, 0, 0, 50, 70, 90 };
   options.webp.lossy_target = kWebpLossyTargets[(hash >> 12) % 8];
+  // Lossy JPEG likewise (jpegli encodes and a metric at each step of the search).
+  options.jpeg.lossy_target = kWebpLossyTargets[(hash >> 15) % 8];
   return options;
 }
 

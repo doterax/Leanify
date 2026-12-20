@@ -17,6 +17,11 @@
 + WebP lossy mode, opt-in: `--webp-lossy <score>` re-encodes lossless still images as lossy at the lowest quality
   that keeps the given SSIMULACRA 2 score (90 visually lossless, 70 high quality), when that is smaller. Alpha stays
   lossless; lossy images and animations are never re-encoded. The metric is a deterministic port of libjxl's.
++ JPEG lossy mode, opt-in: `--jpeg-lossy <score>` re-encodes YCbCr and grayscale JPEGs with jpegli at the lowest
+  quality that keeps the given SSIMULACRA 2 score against the input (90 visually lossless, 70 high quality), when
+  that is smaller; metadata follows the usual `--keep-*` rules. The score is taken against the input, so each run
+  can lose quality again. jpegli and Highway are built for one portable target, so the output is the same on every
+  platform.
 
 ## Behaviour changes
 

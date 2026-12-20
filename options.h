@@ -34,6 +34,9 @@ struct Options {
     bool keep_iptc = false;
     bool keep_all_metadata = false;
     bool force_arithmetic_coding = false;
+    // Lossy JPEG: the SSIMULACRA2 score (0..100] that a JPEG re-encoded with jpegli must keep against the input as it
+    // is decoded. 0 = off.
+    double lossy_target = 0.0;
   } jpeg;
 
   struct Png {

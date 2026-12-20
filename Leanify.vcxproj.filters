@@ -37,6 +37,12 @@
     <Filter Include="Source Files\lib\libwebp">
       <UniqueIdentifier>{7b425996-387d-5e16-8561-0853745dc8c8}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\lib\jpegli">
+      <UniqueIdentifier>{ee227bf1-0b08-5925-aa41-bdc34182ae11}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\lib\highway">
+      <UniqueIdentifier>{d360c6c1-59d0-5d2a-a69a-c64c114966ee}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\lib\zopflipng\lodepng">
       <UniqueIdentifier>{d8af6712-5337-48d5-ad50-b247491708e5}</UniqueIdentifier>
     </Filter>
@@ -215,6 +221,120 @@
     </ClCompile>
     <ClCompile Include="lib\mozjpeg\jsimd_none.c">
       <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdapistd.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdmaster.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdmainct.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdpostct.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jddctmgr.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jidctint.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdsample.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\mozjpeg\jdcolor.c">
+      <Filter>Source Files\lib\mozjpeg</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\adaptive_quantization.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\bit_writer.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\bitstream.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\color_quantize.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\color_transform.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\common.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\decode.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\decode_marker.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\decode_scan.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\destination_manager.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\downsample.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\encode.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\encode_finish.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\encode_streaming.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\entropy_coding.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\error.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\huffman.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\idct.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\input.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\memory_manager.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\quant.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\render.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\simd.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\source_manager.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\jpegli\lib\jpegli\upsample.cc">
+      <Filter>Source Files\lib\jpegli</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\abort.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\aligned_allocator.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\per_target.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\print.cc">
+      <Filter>Source Files\lib\highway</Filter>
+    </ClCompile>
+    <ClCompile Include="lib\highway\hwy\targets.cc">
+      <Filter>Source Files\lib\highway</Filter>
     </ClCompile>
     <ClCompile Include="lib\mozjpeg\jmemnobs.c">
       <Filter>Source Files\lib\mozjpeg</Filter>

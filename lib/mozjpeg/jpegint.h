@@ -48,7 +48,7 @@ typedef enum {            /* Operating modes for buffer controllers */
 
 
 /* JLONG must hold at least signed 32-bit values. */
-typedef long JLONG;
+typedef long long JLONG;  /* Leanify: 64 bits everywhere, as long is on LP64 */
 
 
 /*
@@ -56,7 +56,7 @@ typedef long JLONG;
  * sanitizer warnings
  */
 
-#define LEFT_SHIFT(a, b) ((JLONG)((unsigned long)(a) << (b)))
+#define LEFT_SHIFT(a, b) ((JLONG)((unsigned long long)(a) << (b)))
 
 
 /* Declarations for compression modules */

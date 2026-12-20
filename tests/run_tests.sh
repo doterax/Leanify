@@ -247,6 +247,8 @@ lossy_test() {  # lossy_test <expected dir> <name> <options...>
 lossy_test "$SCRIPT_DIR/output_lossy" "JSON lossy mode" --json-lossy 1e-6
 lossy_test "$SCRIPT_DIR/output_lossy_transparent" "Lossy transparent mode" --lossy-transparent
 lossy_test "$SCRIPT_DIR/output_webp_lossy" "WebP lossy mode" --webp-lossy 90
+lossy_test "$SCRIPT_DIR/output_jpeg_lossy" "JPEG lossy mode" --jpeg-lossy 90
+lossy_test "$SCRIPT_DIR/output_jpeg_lossy_keep" "JPEG lossy mode with metadata" --jpeg-lossy 90 --keep-exif --keep-icc
 
 # --- Test 4: Fast mode sanity ---
 # Fast mode takes other code paths (no recompression). Its output is not pinned by golden files, but it must never

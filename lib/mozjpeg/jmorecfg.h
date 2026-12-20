@@ -273,7 +273,7 @@ typedef int boolean;
 
 /* Capability options common to encoder and decoder: */
 
-#undef  DCT_ISLOW_SUPPORTED     /* slow but accurate integer algorithm */
+#define DCT_ISLOW_SUPPORTED     /* slow but accurate integer algorithm */
 #undef  DCT_IFAST_SUPPORTED     /* faster, less accurate integer method */
 #undef  DCT_FLOAT_SUPPORTED     /* floating-point: accurate, fast on fast HW */
 
